@@ -123,9 +123,7 @@
     function normalizeTimestampLabel(timeStr, seconds) {
       const raw = String(timeStr || "").trim();
       const match = raw.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
-      if (match && !raw.includes("GMT")) {
-        return raw;
-      }
+      if (match && !raw.includes("GMT")) return raw;
       const dateMatch = raw.match(/(\d{1,2}):(\d{2}):(\d{2})/);
       if (dateMatch) {
         const h = Number(dateMatch[1]);
@@ -188,9 +186,8 @@
 
       useEffect(() => {
         if (!Array.isArray(externalVods)) return;
-        const currentJson = JSON.stringify(vods);
         const nextJson = JSON.stringify(externalVods);
-        if (currentJson !== nextJson) {
+        if (JSON.stringify(vods) !== nextJson) {
           setVods(externalVods);
           localStorage.setItem(VOD_STORAGE_KEY, nextJson);
           setSelectedVodId((prev) => {
@@ -232,11 +229,7 @@
         const list = [];
         vods.forEach((v) => {
           (v.timestamps || []).forEach((ts) => {
-            list.push({
-              ...ts,
-              vodId: v.id,
-              vodTitle: v.title
-            });
+            list.push({ ...ts, vodId: v.id, vodTitle: v.title });
           });
         });
         return list;
@@ -259,10 +252,9 @@
       const handleDeleteCommentFromList = async (vodId, tsId) => {
         if (!window.confirm("このタイムスタンプを削除しますか？")) return;
         const prevVods = vods;
-        const nextVods = vods.map((v) => {
-          if (v.id !== vodId) return v;
-          return { ...v, timestamps: (v.timestamps || []).filter((t) => t.id !== tsId) };
-        });
+        const nextVods = vods.map((v) =>
+          v.id !== vodId ? v : { ...v, timestamps: (v.timestamps || []).filter((t) => t.id !== tsId) }
+        );
         syncVodsState(nextVods);
 
         if (gasUrl) {
@@ -284,9 +276,7 @@
         const sec = Number(seconds) || 0;
         setSelectedVodId(vodId);
         setSeekSeconds(sec);
-        if (vodId === currentVod?.id) {
-          handleSeek(sec);
-        }
+        if (vodId === currentVod?.id) handleSeek(sec);
         window.scrollTo({ top: 0, behavior: "smooth" });
       };
 
@@ -298,7 +288,6 @@
           }
           return;
         }
-
         if (ytApiReady && window.YT && window.YT.Player) {
           if (playerRef.current && typeof playerRef.current.loadVideoById === "function") {
             playerRef.current.loadVideoById(currentVod.videoId, seekSeconds || 0);
@@ -336,8 +325,7 @@
           dept: "VALORANT",
           timestamps: []
         };
-        const nextVods = [newVod, ...vods];
-        syncVodsState(nextVods);
+        syncVodsState([newVod, ...vods]);
         setSelectedVodId(newVod.id);
         setSeekSeconds(0);
         setVodTitle("");
@@ -417,19 +405,16 @@
         }
 
         const prevVods = vods;
-        const formatted = formatSecondsToTime(seconds);
         const newTs = {
           id: "ts_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-          timeStr: formatted,
+          timeStr: formatSecondsToTime(seconds),
           seconds,
           comment: tsComment.trim(),
           author: currentUser?.name || "Member"
         };
-
         const nextVods = vods.map((v) => {
           if (v.id !== currentVod.id) return v;
-          const merged = [...(v.timestamps || []), newTs].sort((a, b) => a.seconds - b.seconds);
-          return { ...v, timestamps: merged };
+          return { ...v, timestamps: [...(v.timestamps || []), newTs].sort((a, b) => a.seconds - b.seconds) };
         });
         syncVodsState(nextVods);
         setTsTime("");
@@ -462,10 +447,9 @@
         if (!currentVod || isSubmitting) return;
         if (!window.confirm("このCommentを削除しますか？")) return;
         const prevVods = vods;
-        const nextVods = vods.map((v) => {
-          if (v.id !== currentVod.id) return v;
-          return { ...v, timestamps: (v.timestamps || []).filter((t) => t.id !== tsId) };
-        });
+        const nextVods = vods.map((v) =>
+          v.id !== currentVod.id ? v : { ...v, timestamps: (v.timestamps || []).filter((t) => t.id !== tsId) }
+        );
         syncVodsState(nextVods);
 
         if (gasUrl) {
@@ -493,12 +477,8 @@
               </p>
             </div>
             <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
-              <div>
-                Saved VODs：<span className="text-gray-900 text-sm font-black">{vods.length}</span> P
-              </div>
-              <div>
-                Comments：<span className="text-gray-900 text-sm font-black">{allComments.length}</span> p
-              </div>
+              <div>Saved VODs：<span className="text-gray-900 text-sm font-black">{vods.length}</span> P</div>
+              <div>Comments：<span className="text-gray-900 text-sm font-black">{allComments.length}</span> p</div>
             </div>
           </div>
 
@@ -549,9 +529,7 @@
                     {vods.length === 0 ? (
                       <option value="">登録された動画はありません</option>
                     ) : (
-                      vods.map((v) => (
-                        <option key={v.id} value={v.id}>{v.title}</option>
-                      ))
+                      vods.map((v) => <option key={v.id} value={v.id}>{v.title}</option>)
                     )}
                   </select>
                 </div>
@@ -635,18 +613,12 @@
                   <span className="w-2 h-2 rounded-full bg-[#F97316] shrink-0"></span>
                   Comment
                 </h3>
-
                 <div className="space-y-2.5 overflow-y-auto max-h-[420px] pr-1">
                   {!currentVod || (currentVod.timestamps || []).length === 0 ? (
-                    <p className="text-xs text-gray-400 text-center py-10">
-                      タイムスタンプはまだありません。
-                    </p>
+                    <p className="text-xs text-gray-400 text-center py-10">タイムスタンプはまだありません。</p>
                   ) : (
                     currentVod.timestamps.map((ts) => (
-                      <div
-                        key={ts.id}
-                        className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-start justify-between gap-2.5"
-                      >
+                      <div key={ts.id} className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-start justify-between gap-2.5">
                         <button
                           type="button"
                           onClick={() => handleSeek(Number(ts.seconds) || 0)}
@@ -655,12 +627,8 @@
                           ▶ {normalizeTimestampLabel(ts.timeStr, ts.seconds)}
                         </button>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-gray-800 break-words leading-relaxed">
-                            {ts.comment}
-                          </p>
-                          {ts.author && (
-                            <p className="text-[11px] text-gray-500 mt-0.5">by {ts.author}</p>
-                          )}
+                          <p className="text-xs font-bold text-gray-800 break-words leading-relaxed">{ts.comment}</p>
+                          {ts.author && <p className="text-[11px] text-gray-500 mt-0.5">by {ts.author}</p>}
                         </div>
                         <button
                           type="button"
@@ -725,9 +693,7 @@
                     <tbody className="divide-y divide-gray-100 text-xs">
                       {paginatedComments.length === 0 ? (
                         <tr>
-                          <td colSpan="5" className="py-8 text-center text-gray-400 font-bold">
-                            コメントはまだありません。
-                          </td>
+                          <td colSpan="5" className="py-8 text-center text-gray-400 font-bold">コメントはまだありません。</td>
                         </tr>
                       ) : (
                         paginatedComments.map((ts) => (
@@ -771,9 +737,7 @@
                     >
                       ← 前へ
                     </button>
-                    <span className="text-xs font-bold text-gray-600">
-                      {safePage} / {totalPages} ページ
-                    </span>
+                    <span className="text-xs font-bold text-gray-600">{safePage} / {totalPages} ページ</span>
                     <button
                       type="button"
                       onClick={() => setCommentPage((p) => Math.min(totalPages, p + 1))}
@@ -848,27 +812,18 @@
           const res = await fetch(AUTH_GAS_URL, {
             method: "POST",
             headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify({
-              action: "login",
-              id: idInput.trim(),
-              pass: passInput
-            })
+            body: JSON.stringify({ action: "login", id: idInput.trim(), pass: passInput })
           });
           const data = await res.json();
-
           if (data.status === "ok" && data.user) {
-            const session = {
-              id: data.user.id,
-              name: data.user.name,
-              loginTime: Date.now()
-            };
+            const session = { id: data.user.id, name: data.user.name, loginTime: Date.now() };
             localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(session));
             setCurrentUser(session);
             setAuthError(false);
           } else {
             setAuthError(true);
           }
-        } catch (err) {
+        } catch {
           setAuthError(true);
         } finally {
           setAuthLoading(false);
@@ -882,9 +837,7 @@
         setPassInput("");
       };
 
-      const [gasUrl] = useState(() => {
-        return DEFAULT_GAS_URL || localStorage.getItem("addform_gas_url") || "";
-      });
+      const [gasUrl] = useState(() => DEFAULT_GAS_URL || localStorage.getItem("addform_gas_url") || "");
 
       const [logs, setLogs] = useState(() => {
         try {
@@ -971,15 +924,11 @@
         fetchLogs(gasUrl, false);
 
         const interval = setInterval(() => {
-          if (!document.hidden) {
-            fetchLogs(gasUrl, true);
-          }
+          if (!document.hidden) fetchLogs(gasUrl, true);
         }, SYNC_INTERVAL_MS);
 
         const handleVisibilityChange = () => {
-          if (!document.hidden) {
-            fetchLogs(gasUrl, true);
-          }
+          if (!document.hidden) fetchLogs(gasUrl, true);
         };
 
         document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -1002,23 +951,12 @@
           "・勝敗の主因：" + cause,
           "・人数状況：" + manAdvantage + " ／ フェーズ：" + phase,
           "・メモ：" + (memo.trim() || "なし")
-        ].join("
-");
+        ].join("\n");
 
         if (!window.confirm(confirmText)) return;
 
         const prevLogs = logs;
-        const newEntry = {
-          match: matchLabel,
-          side,
-          result,
-          economy,
-          cause,
-          manAdvantage,
-          phase,
-          memo: memo.trim()
-        };
-
+        const newEntry = { match: matchLabel, side, result, economy, cause, manAdvantage, phase, memo: memo.trim() };
         const updated = [newEntry, ...logs];
         setLogs(updated);
         localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(updated));
@@ -1071,14 +1009,11 @@
 
       const handleDownloadCSV = () => {
         const headers = ["マップ / ラウンド", "サイド", "結果", "バイ状況", "勝敗の主因", "人数状況", "フェーズ", "メモ"];
-        const rows = logs.map((l) => [
-          l.match, l.side, l.result, l.economy, l.cause, l.manAdvantage, l.phase, l.memo
-        ]);
+        const rows = logs.map((l) => [l.match, l.side, l.result, l.economy, l.cause, l.manAdvantage, l.phase, l.memo]);
         const csv = [headers, ...rows]
           .map((r) => r.map((v) => '"' + String(v || "").replace(/"/g, '""') + '"').join(","))
-          .join("
-");
-        const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+          .join("\n");
+        const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -1096,7 +1031,6 @@
 
       const stats = useMemo(() => {
         const calcRate = (num, den) => (den === 0 ? 0 : (num / den) * 100);
-
         const summarizeGroup = (subset) => {
           const total = subset.length;
           const win = subset.filter((l) => l.result === "Win").length;
@@ -1104,25 +1038,17 @@
           const fullBuyLoss = subset.filter((l) => l.result === "Lose" && l.economy === "フルバイ").length;
           return { total, win, lose, fullBuyLoss, winRate: calcRate(win, total) };
         };
-
         const overall = summarizeGroup(filteredLogs);
         const attack = summarizeGroup(filteredLogs.filter((l) => l.side === "Attack"));
         const defense = summarizeGroup(filteredLogs.filter((l) => l.side === "Defense"));
-
         const allLosses = filteredLogs.filter((l) => l.result !== "Win").length;
+
         const causes = MASTER.cause.map((c) => {
           const sub = filteredLogs.filter((l) => l.cause === c);
           const total = sub.length;
           const win = sub.filter((l) => l.result === "Win").length;
           const lossCount = sub.filter((l) => l.result !== "Win").length;
-          return {
-            name: c,
-            total,
-            win,
-            lossCount,
-            winRate: calcRate(win, total),
-            lossShare: calcRate(lossCount, allLosses)
-          };
+          return { name: c, total, win, lossCount, winRate: calcRate(win, total), lossShare: calcRate(lossCount, allLosses) };
         });
 
         const economies = MASTER.economy.map((e) => {
@@ -1131,29 +1057,13 @@
           const win = sub.filter((l) => l.result === "Win").length;
           const lossCount = sub.filter((l) => l.result !== "Win").length;
           const manAdvantageDrop = sub.filter((l) => l.manAdvantage === "人数有利で崩壊").length;
-          return {
-            name: e,
-            total,
-            win,
-            lossCount,
-            winRate: calcRate(win, total),
-            advantageDropRate: calcRate(manAdvantageDrop, total)
-          };
+          return { name: e, total, win, lossCount, winRate: calcRate(win, total), advantageDropRate: calcRate(manAdvantageDrop, total) };
         });
 
-        const manAdvantages = MASTER.manAdvantage.map((m) => {
-          const sub = filteredLogs.filter((l) => l.manAdvantage === m);
-          const s = summarizeGroup(sub);
-          return { label: "人数状況：" + m, ...s };
-        });
-
-        const phases = MASTER.phase.map((p) => {
-          const sub = filteredLogs.filter((l) => l.phase === p);
-          const s = summarizeGroup(sub);
-          return { label: "フェーズ：" + p, ...s };
-        });
-
-        const conditions = [...manAdvantages, ...phases];
+        const conditions = [
+          ...MASTER.manAdvantage.map((m) => ({ label: "人数状況：" + m, ...summarizeGroup(filteredLogs.filter((l) => l.manAdvantage === m)) })),
+          ...MASTER.phase.map((p) => ({ label: "フェーズ：" + p, ...summarizeGroup(filteredLogs.filter((l) => l.phase === p)) }))
+        ];
 
         return { overall, attack, defense, causes, economies, conditions };
       }, [filteredLogs]);
@@ -1182,9 +1092,7 @@
                     <span className="text-2xl font-black tracking-tight text-gray-900">ADD-FORM</span>
                     <span className="text-lg font-extrabold text-gray-900">.esports</span>
                   </div>
-                  <p className="text-xs font-bold tracking-wider text-gray-500 uppercase">
-                    Dashboard-VALORANT-TOP
-                  </p>
+                  <p className="text-xs font-bold tracking-wider text-gray-500 uppercase">Dashboard-VALORANT-TOP</p>
                   <div className="mt-3 pt-3 border-t border-gray-100">
                     <p className="text-xs text-gray-600 font-medium">
                       あなたの『カタチ』に新しい <span className="text-[#F97316] font-black">＋</span> を。
@@ -1194,9 +1102,7 @@
 
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      ログイン ID
-                    </label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">ログイン ID</label>
                     <input
                       type="text"
                       value={idInput}
@@ -1207,9 +1113,7 @@
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      パスワード
-                    </label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">パスワード</label>
                     <input
                       type="password"
                       value={passInput}
@@ -1219,7 +1123,6 @@
                       required
                     />
                   </div>
-
                   {authError && (
                     <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
                       IDまたはパスワードが正しくありません。
@@ -1235,9 +1138,7 @@
                   </button>
                 </form>
 
-                <p className="mt-6 text-center text-[11px] text-gray-400">
-                  ※ パスワードを忘れた場合は管理者へ連絡ください
-                </p>
+                <p className="mt-6 text-center text-[11px] text-gray-400">※ パスワードを忘れた場合は管理者へ連絡ください</p>
               </div>
             </div>
           </div>
@@ -1246,48 +1147,41 @@
 
       if (showReport && activeTab === "analytics") {
         const keyLabels = {
-          side: "サイド（攻/受）",
-          result: "結果",
-          economy: "バイ状況",
-          cause: "勝敗の主因",
-          manAdvantage: "人数状況",
-          phase: "フェーズ"
+          side: "サイド（攻/受）", result: "結果", economy: "バイ状況",
+          cause: "勝敗の主因", manAdvantage: "人数状況", phase: "フェーズ"
         };
         const cond1Text = filter1Key ? `${keyLabels[filter1Key]}：${filter1Val || "すべて"}` : "指定なし";
         const cond2Text = filter2Key ? `${keyLabels[filter2Key]}：${filter2Val || "すべて"}` : "指定なし";
 
         const rTotal = filteredLogs.length;
-        const rWins = filteredLogs.filter(l => l.result === "Win").length;
-        const rLosses = filteredLogs.filter(l => l.result !== "Win").length;
-        const rAdvCollapse = filteredLogs.filter(l => l.manAdvantage === "人数有利で崩壊").length;
-        const rFullBuy = filteredLogs.filter(l => l.economy === "フルバイ").length;
-        const rFullBuyWins = filteredLogs.filter(l => l.economy === "フルバイ" && l.result === "Win").length;
+        const rWins = filteredLogs.filter((l) => l.result === "Win").length;
+        const rLosses = filteredLogs.filter((l) => l.result !== "Win").length;
+        const rAdvCollapse = filteredLogs.filter((l) => l.manAdvantage === "人数有利で崩壊").length;
+        const rFullBuy = filteredLogs.filter((l) => l.economy === "フルバイ").length;
+        const rFullBuyWins = filteredLogs.filter((l) => l.economy === "フルバイ" && l.result === "Win").length;
 
         const rWinRate = rTotal > 0 ? ((rWins / rTotal) * 100).toFixed(1) : "0.0";
         const rAdvCollapseRate = rTotal > 0 ? ((rAdvCollapse / rTotal) * 100).toFixed(1) : "0.0";
         const rFullBuyWinRate = rFullBuy > 0 ? ((rFullBuyWins / rFullBuy) * 100).toFixed(1) : "0.0";
         const rShareOfAll = logs.length > 0 ? ((rTotal / logs.length) * 100).toFixed(1) : "0.0";
 
-        const winCauseRanking = MASTER.cause.map(c => {
-          const count = filteredLogs.filter(l => l.cause === c && l.result === "Win").length;
-          const share = rWins > 0 ? ((count / rWins) * 100).toFixed(1) : "0.0";
-          return { name: c, count, share: Number(share) };
-        }).filter(c => c.count > 0).sort((a, b) => b.count - a.count);
+        const winCauseRanking = MASTER.cause.map((c) => {
+          const count = filteredLogs.filter((l) => l.cause === c && l.result === "Win").length;
+          return { name: c, count, share: rWins > 0 ? Number(((count / rWins) * 100).toFixed(1)) : 0 };
+        }).filter((c) => c.count > 0).sort((a, b) => b.count - a.count);
 
-        const causeRanking = MASTER.cause.map(c => {
-          const count = filteredLogs.filter(l => l.cause === c && l.result !== "Win").length;
-          const share = rLosses > 0 ? ((count / rLosses) * 100).toFixed(1) : "0.0";
-          return { name: c, count, share: Number(share) };
-        }).filter(c => c.count > 0).sort((a, b) => b.count - a.count);
+        const causeRanking = MASTER.cause.map((c) => {
+          const count = filteredLogs.filter((l) => l.cause === c && l.result !== "Win").length;
+          return { name: c, count, share: rLosses > 0 ? Number(((count / rLosses) * 100).toFixed(1)) : 0 };
+        }).filter((c) => c.count > 0).sort((a, b) => b.count - a.count);
 
-        const economyBalanceStats = MASTER.economy.map(e => {
-          const eLogs = filteredLogs.filter(l => l.economy === e);
-          const eWins = eLogs.filter(l => l.result === "Win").length;
+        const economyBalanceStats = MASTER.economy.map((e) => {
+          const eLogs = filteredLogs.filter((l) => l.economy === e);
+          const eWins = eLogs.filter((l) => l.result === "Win").length;
           const eDefeats = eLogs.length - eWins;
           const winRate = eLogs.length > 0 ? Number(((eWins / eLogs.length) * 100).toFixed(1)) : 0;
-          const lossRate = eLogs.length > 0 ? Number((100 - winRate).toFixed(1)) : 0;
-          return { name: e, total: eLogs.length, wins: eWins, defeats: eDefeats, winRate, lossRate };
-        }).filter(e => e.total > 0).sort((a, b) => b.winRate - a.winRate);
+          return { name: e, total: eLogs.length, wins: eWins, defeats: eDefeats, winRate, lossRate: eLogs.length > 0 ? Number((100 - winRate).toFixed(1)) : 0 };
+        }).filter((e) => e.total > 0).sort((a, b) => b.winRate - a.winRate);
 
         return (
           <div className="min-h-screen bg-[#F2F2F2] text-gray-900 pb-12">
@@ -1301,11 +1195,7 @@
                   </div>
                   <span className="text-[11px] sm:text-xs font-bold text-gray-500">ANALYSIS REPORT</span>
                 </div>
-
-                <button
-                  onClick={() => setShowReport(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-bold bg-gray-900 hover:bg-gray-800 text-white transition"
-                >
+                <button onClick={() => setShowReport(false)} className="px-4 py-2 rounded-lg text-xs font-bold bg-gray-900 hover:bg-gray-800 text-white transition">
                   ← ダッシュボードに戻る
                 </button>
               </div>
@@ -1316,12 +1206,8 @@
                 <div className="text-xs font-bold text-[#F97316] mb-1">条件別分析</div>
                 <h2 className="text-lg font-black text-gray-900 mb-3">REPORT</h2>
                 <div className="flex flex-wrap gap-2">
-                  <span className="px-3 py-1.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800">
-                    第一条件：{cond1Text}
-                  </span>
-                  <span className="px-3 py-1.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800">
-                    第二条件：{cond2Text}
-                  </span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800">第一条件：{cond1Text}</span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800">第二条件：{cond2Text}</span>
                 </div>
               </div>
 
@@ -1333,16 +1219,12 @@
                 </div>
                 <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
                   <div className="text-[11px] font-bold text-gray-500">ラウンド勝率</div>
-                  <div className={`text-2xl font-black mt-1 ${Number(rWinRate) >= 60 ? "text-emerald-600" : Number(rWinRate) < 40 ? "text-red-600" : "text-gray-900"}`}>
-                    {rWinRate}<span className="text-xs font-bold ml-0.5">%</span>
-                  </div>
+                  <div className={`text-2xl font-black mt-1 ${Number(rWinRate) >= 60 ? "text-emerald-600" : Number(rWinRate) < 40 ? "text-red-600" : "text-gray-900"}`}>{rWinRate}<span className="text-xs font-bold ml-0.5">%</span></div>
                   <div className="text-[11px] font-bold text-gray-500 mt-1">{rWins}勝 / {rLosses}敗</div>
                 </div>
                 <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
                   <div className="text-[11px] font-bold text-gray-500">人数有利崩壊率</div>
-                  <div className={`text-2xl font-black mt-1 ${Number(rAdvCollapseRate) >= 20 ? "text-red-600" : "text-gray-900"}`}>
-                    {rAdvCollapseRate}<span className="text-xs font-bold ml-0.5">%</span>
-                  </div>
+                  <div className={`text-2xl font-black mt-1 ${Number(rAdvCollapseRate) >= 20 ? "text-red-600" : "text-gray-900"}`}>{rAdvCollapseRate}<span className="text-xs font-bold ml-0.5">%</span></div>
                   <div className="text-[11px] font-bold text-gray-500 mt-1">該当：{rAdvCollapse} / {rTotal}R</div>
                 </div>
                 <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
@@ -1366,9 +1248,7 @@
                         <div key={item.name} className="space-y-1">
                           <div className="flex justify-between text-xs font-bold">
                             <span>{idx + 1}. {item.name}</span>
-                            <span className={item.share >= 30 ? "text-emerald-600 font-black" : "text-gray-700"}>
-                              {item.share}% ({item.count}件)
-                            </span>
+                            <span className={item.share >= 30 ? "text-emerald-600 font-black" : "text-gray-700"}>{item.share}% ({item.count}件)</span>
                           </div>
                           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
                             <div className={`h-full ${item.share >= 30 ? "bg-emerald-500" : "bg-gray-700"}`} style={{ width: `${item.share}%` }}></div>
@@ -1392,9 +1272,7 @@
                         <div key={item.name} className="space-y-1">
                           <div className="flex justify-between text-xs font-bold">
                             <span>{idx + 1}. {item.name}</span>
-                            <span className={item.share >= 30 ? "text-red-600 font-black" : "text-gray-700"}>
-                              {item.share}% ({item.count}件)
-                            </span>
+                            <span className={item.share >= 30 ? "text-red-600 font-black" : "text-gray-700"}>{item.share}% ({item.count}件)</span>
                           </div>
                           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
                             <div className={`h-full ${item.share >= 30 ? "bg-red-500" : "bg-gray-700"}`} style={{ width: `${item.share}%` }}></div>
@@ -1413,17 +1291,10 @@
                     この条件でのバイ状況別 Win vs Lose
                   </h3>
                   <div className="flex items-center gap-4 text-[11px] font-bold">
-                    <span className="flex items-center gap-1.5 text-emerald-700">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>
-                      Win
-                    </span>
-                    <span className="flex items-center gap-1.5 text-red-700">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-red-500 inline-block"></span>
-                      Lose
-                    </span>
+                    <span className="flex items-center gap-1.5 text-emerald-700"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Win</span>
+                    <span className="flex items-center gap-1.5 text-red-700"><span className="w-2.5 h-2.5 rounded-sm bg-red-500 inline-block"></span>Lose</span>
                   </div>
                 </div>
-
                 {economyBalanceStats.length === 0 ? (
                   <p className="text-xs text-gray-500">データがありません。</p>
                 ) : (
@@ -1433,38 +1304,17 @@
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <span className="text-xs sm:text-sm font-black text-gray-900">{e.name}</span>
-                            <span className="text-[11px] font-bold text-gray-500 bg-white px-2 py-0.5 rounded border border-gray-200">
-                              全 {e.total} R
-                            </span>
+                            <span className="text-[11px] font-bold text-gray-500 bg-white px-2 py-0.5 rounded border border-gray-200">全 {e.total} R</span>
                           </div>
                           <div className="flex items-center gap-3 text-xs font-black">
-                            <span className="text-emerald-600">
-                              勝率 {e.winRate}% <span className="text-[11px] font-bold text-gray-500">({e.wins}勝)</span>
-                            </span>
+                            <span className="text-emerald-600">勝率 {e.winRate}% <span className="text-[11px] font-bold text-gray-500">({e.wins}勝)</span></span>
                             <span className="text-gray-300">|</span>
-                            <span className="text-red-600">
-                              負け率 {e.lossRate}% <span className="text-[11px] font-bold text-gray-500">({e.defeats}敗)</span>
-                            </span>
+                            <span className="text-red-600">負け率 {e.lossRate}% <span className="text-[11px] font-bold text-gray-500">({e.defeats}敗)</span></span>
                           </div>
                         </div>
-
                         <div className="w-full h-4 bg-gray-200 rounded-full overflow-hidden flex shadow-inner">
-                          {e.winRate > 0 && (
-                            <div
-                              className="bg-emerald-500 h-full flex items-center justify-start pl-2 text-[10px] font-black text-white transition-all duration-300"
-                              style={{ width: `${e.winRate}%` }}
-                            >
-                              {e.winRate >= 15 ? `${e.winRate}%` : ""}
-                            </div>
-                          )}
-                          {e.lossRate > 0 && (
-                            <div
-                              className="bg-red-500 h-full flex items-center justify-end pr-2 text-[10px] font-black text-white transition-all duration-300"
-                              style={{ width: `${e.lossRate}%` }}
-                            >
-                              {e.lossRate >= 15 ? `${e.lossRate}%` : ""}
-                            </div>
-                          )}
+                          {e.winRate > 0 && <div className="bg-emerald-500 h-full flex items-center justify-start pl-2 text-[10px] font-black text-white transition-all duration-300" style={{ width: `${e.winRate}%` }}>{e.winRate >= 15 ? `${e.winRate}%` : ""}</div>}
+                          {e.lossRate > 0 && <div className="bg-red-500 h-full flex items-center justify-end pr-2 text-[10px] font-black text-white transition-all duration-300" style={{ width: `${e.lossRate}%` }}>{e.lossRate >= 15 ? `${e.lossRate}%` : ""}</div>}
                         </div>
                       </div>
                     ))}
@@ -1482,18 +1332,10 @@
                     <div key={i} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-gray-500">{log.match}</span>
-                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                          log.result === "Win" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
-                        }`}>
-                          {log.result}
-                        </span>
-                        <span className="font-bold text-gray-800">
-                          {log.side} / {log.economy} / {log.cause}
-                        </span>
+                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${log.result === "Win" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>{log.result}</span>
+                        <span className="font-bold text-gray-800">{log.side} / {log.economy} / {log.cause}</span>
                       </div>
-                      <span className="text-gray-600">
-                        {log.memo || "（メモなし）"}
-                      </span>
+                      <span className="text-gray-600">{log.memo || "（メモなし）"}</span>
                     </div>
                   ))}
                 </div>
@@ -1515,9 +1357,7 @@
                     <span className="text-[11px] sm:text-sm font-extrabold text-gray-900 mt-0.5 sm:mt-0">.esports</span>
                   </div>
                   <span className="h-6 sm:h-4 w-[1px] bg-gray-300 shrink-0"></span>
-                  <span className="text-[11px] sm:text-sm font-bold text-gray-600 leading-tight">
-                    Dashboard-VALORANT-TOP
-                  </span>
+                  <span className="text-[11px] sm:text-sm font-bold text-gray-600 leading-tight">Dashboard-VALORANT-TOP</span>
                 </div>
 
                 <nav className="flex items-end gap-1" aria-label="Dashboard Tabs">
@@ -1553,14 +1393,8 @@
               </div>
 
               <div className="flex items-center gap-2 sm:gap-3 pb-2.5">
-                {loading && (
-                  <span className="text-[11px] font-bold text-[#F97316]">同期中...</span>
-                )}
-                {!loading && lastSyncedAt && (
-                  <span className="hidden md:inline text-[11px] font-bold text-gray-400">
-                    同期 {lastSyncedAt}
-                  </span>
-                )}
+                {loading && <span className="text-[11px] font-bold text-[#F97316]">同期中...</span>}
+                {!loading && lastSyncedAt && <span className="hidden md:inline text-[11px] font-bold text-gray-400">同期 {lastSyncedAt}</span>}
                 <button
                   type="button"
                   onClick={() => fetchLogs(gasUrl, false)}
@@ -1578,13 +1412,8 @@
                     CSV出力
                   </button>
                 )}
-
                 <div className="h-4 w-px bg-gray-300 mx-0.5"></div>
-
-                <span className="text-xs font-bold text-gray-700">
-                  {currentUser.name}
-                </span>
-
+                <span className="text-xs font-bold text-gray-700">{currentUser.name}</span>
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -1614,17 +1443,11 @@
                 <div className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-5 bg-[#F97316] rounded-sm"></span>
-                    <p className="text-xs sm:text-sm font-bold text-gray-800">
-                      #ゲームの熱狂を、一生モノの『強さ』に変える。
-                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
                   </div>
                   <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
-                    {isAnyBusy && (
-                      <span className="text-[11px] text-[#F97316]">編集中・同期待機中</span>
-                    )}
-                    <div>
-                      Total ROUNDS：<span className="text-gray-900 text-sm font-black">{stats.overall.total}</span> R
-                    </div>
+                    {isAnyBusy && <span className="text-[11px] text-[#F97316]">編集中・同期待機中</span>}
+                    <div>Total ROUNDS：<span className="text-gray-900 text-sm font-black">{stats.overall.total}</span> R</div>
                   </div>
                 </div>
 
@@ -1636,7 +1459,6 @@
                           <span className="text-[#F97316] font-black">＋</span>
                           New ROUND Log
                         </h2>
-                        <span className="text-[11px] text-gray-400"></span>
                       </div>
 
                       <form onSubmit={handleAddLog} className="p-5 space-y-4">
@@ -1660,9 +1482,7 @@
                                 key={item}
                                 onClick={() => setSide(item)}
                                 className={"py-2 rounded-lg text-xs font-bold border transition " + (
-                                  side === item
-                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
-                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  side === item ? "bg-[#4c4c4c] text-white border-[#4c4c4c]" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                 )}
                               >
                                 {item}
@@ -1684,9 +1504,7 @@
                                   key={item}
                                   onClick={() => setResult(item)}
                                   className={"py-2 rounded-lg text-xs font-bold border transition " + (
-                                    result === item
-                                      ? activeStyle
-                                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                    result === item ? activeStyle : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                   )}
                                 >
                                   {item}
@@ -1705,9 +1523,7 @@
                                 key={item}
                                 onClick={() => setEconomy(item)}
                                 className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
-                                  economy === item
-                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
-                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  economy === item ? "bg-[#4c4c4c] text-white border-[#4c4c4c]" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                 )}
                               >
                                 {item}
@@ -1725,9 +1541,7 @@
                                 key={item}
                                 onClick={() => setCause(item)}
                                 className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
-                                  cause === item
-                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
-                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  cause === item ? "bg-[#4c4c4c] text-white border-[#4c4c4c]" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                 )}
                               >
                                 {item}
@@ -1745,9 +1559,7 @@
                                 key={item}
                                 onClick={() => setManAdvantage(item)}
                                 className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
-                                  manAdvantage === item
-                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
-                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  manAdvantage === item ? "bg-[#4c4c4c] text-white border-[#4c4c4c]" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                 )}
                               >
                                 {item}
@@ -1765,9 +1577,7 @@
                                 key={item}
                                 onClick={() => setPhase(item)}
                                 className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
-                                  phase === item
-                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
-                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  phase === item ? "bg-[#4c4c4c] text-white border-[#4c4c4c]" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                 )}
                               >
                                 {item}
@@ -1852,9 +1662,7 @@
                               className="px-2.5 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-800 disabled:opacity-50"
                             >
                               <option value="">すべて</option>
-                              {filter1Key && MASTER[filter1Key].map((opt) => (
-                                <option key={opt} value={opt}>{opt}</option>
-                              ))}
+                              {filter1Key && MASTER[filter1Key].map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                             </select>
                           </div>
                         </div>
@@ -1882,9 +1690,7 @@
                               className="px-2.5 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-800 disabled:opacity-50"
                             >
                               <option value="">すべて</option>
-                              {filter2Key && MASTER[filter2Key].map((opt) => (
-                                <option key={opt} value={opt}>{opt}</option>
-                              ))}
+                              {filter2Key && MASTER[filter2Key].map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                             </select>
                           </div>
                         </div>
@@ -1892,7 +1698,7 @@
                     </div>
 
                     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                      <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between">
+                      <div className="px-5 py-3.5 border-b border-gray-200">
                         <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
                           1. 全体ラウンド戦績
@@ -1935,7 +1741,7 @@
                     </div>
 
                     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                      <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between">
+                      <div className="px-5 py-3.5 border-b border-gray-200">
                         <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
                           2. 勝敗の主因（プロセス）
@@ -2008,9 +1814,7 @@
                                     {e.winRate.toFixed(1)}%
                                   </span>
                                 </td>
-                                <td className="px-4 py-3 text-right text-gray-700">
-                                  {e.advantageDropRate.toFixed(1)}%
-                                </td>
+                                <td className="px-4 py-3 text-right text-gray-700">{e.advantageDropRate.toFixed(1)}%</td>
                               </tr>
                             ))}
                           </tbody>
@@ -2115,11 +1919,7 @@
                                   <td className="py-2.5 px-4 font-bold text-gray-800 whitespace-nowrap">{log.match}</td>
                                   <td className="py-2.5 px-4 font-bold text-gray-700 whitespace-nowrap">{log.side}</td>
                                   <td className="py-2.5 px-4 whitespace-nowrap">
-                                    <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                                      log.result === "Win" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
-                                    }`}>
-                                      {log.result}
-                                    </span>
+                                    <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${log.result === "Win" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>{log.result}</span>
                                   </td>
                                   <td className="py-2.5 px-4 text-gray-600 whitespace-nowrap">{log.economy}</td>
                                   <td className="py-2.5 px-4 font-bold text-gray-800 whitespace-nowrap">{log.cause}</td>
@@ -2147,18 +1947,16 @@
                         <div className="px-5 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
                           <button
                             type="button"
-                            onClick={() => setLogPage(p => Math.max(1, p - 1))}
+                            onClick={() => setLogPage((p) => Math.max(1, p - 1))}
                             disabled={safePage === 1}
                             className="px-3 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 transition"
                           >
                             ← 前へ
                           </button>
-                          <span className="text-xs font-bold text-gray-600">
-                            {safePage} / {totalPages} ページ
-                          </span>
+                          <span className="text-xs font-bold text-gray-600">{safePage} / {totalPages} ページ</span>
                           <button
                             type="button"
-                            onClick={() => setLogPage(p => Math.min(totalPages, p + 1))}
+                            onClick={() => setLogPage((p) => Math.min(totalPages, p + 1))}
                             disabled={safePage === totalPages}
                             className="px-3 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 transition"
                           >
