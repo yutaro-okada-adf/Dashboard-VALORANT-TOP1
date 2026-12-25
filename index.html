@@ -1,0 +1,2183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADD-FORM.esports | Dashboard-VALORANT-TOP</title>
+  <link rel="icon" type="image/png" href="./LOGO_eBC.png" />
+  <link rel="apple-touch-icon" href="./LOGO_eBC.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #F2F2F2;
+      color: #111827;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #E5E7EB; }
+    ::-webkit-scrollbar-thumb { background: #9CA3AF; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+    const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
+    const VOD_STORAGE_KEY = "addform_valo_vods_v1";
+    const LOG_STORAGE_KEY = "addform_valo_logs_local";
+    const USER_STORAGE_KEY = "addform_valo_user_v1";
+    const SYNC_INTERVAL_MS = 12000;
+
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbx3kvCzbqSMH5gaNfyf_ewQ_6COgpk7MR044FQJke4dveqpqiwXbXCgCsp29rSpGppGYA/exec";
+    const AUTH_GAS_URL = "https://script.google.com/macros/s/AKfycbwiogAZqPt69FnOFDDU_PFb9iIh6FgRYcpLVSuYepoVR1e_mDDPUo1YFfBPE08f0Oss/exec";
+
+    const MASTER = {
+      side: ["Attack", "Defense"],
+      result: ["Win", "Lose"],
+      economy: ["フルバイ", "フォース・半バイ", "エコ・スリフティ", "ピストル"],
+      cause: [
+        "トレード・カバー遅れ",
+        "スキル・ウルト管理",
+        "クリアリング・射線",
+        "情報・ローテ判断",
+        "コール・連携ミス",
+        "ポジション・アンチ",
+        "時間管理・判断",
+        "純粋な撃ち合い"
+      ],
+      manAdvantage: [
+        "人数有利で崩壊",
+        "五分から崩れた",
+        "人数不利を捲った",
+        "順当"
+      ],
+      phase: [
+        "開幕・ドライ",
+        "ミッドラウンド",
+        "サイトイン・リテイク",
+        "ポストプラント"
+      ]
+    };
+
+    const SAMPLE_LOGS = [
+      {
+        match: "Ascent R1",
+        side: "Attack",
+        result: "Win",
+        economy: "ピストル",
+        cause: "コール・連携ミス",
+        manAdvantage: "五分から崩れた",
+        phase: "サイトイン・リテイク",
+        memo: "エントリー合わせ成功"
+      },
+      {
+        match: "Ascent R4",
+        side: "Attack",
+        result: "Lose",
+        economy: "フルバイ",
+        cause: "トレード・カバー遅れ",
+        manAdvantage: "人数有利で崩壊",
+        phase: "ミッドラウンド",
+        memo: "5v4のカバーが遅れて人数逆転"
+      },
+      {
+        match: "Ascent R8",
+        side: "Defense",
+        result: "Lose",
+        economy: "フルバイ",
+        cause: "情報・ローテ判断",
+        manAdvantage: "五分から崩れた",
+        phase: "サイトイン・リテイク",
+        memo: "ラークと寄りの判断ズレ"
+      }
+    ];
+
+    function extractYouTubeId(url) {
+      const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=|live\/)([^#\&\?]*).*/;
+      const match = String(url || "").match(regExp);
+      return match && match[2] && match[2].length === 11 ? match[2] : null;
+    }
+
+    function parseTimeToSeconds(timeStr) {
+      const parts = String(timeStr || "").trim().split(":").map(Number);
+      if (parts.length < 2 || parts.length > 3 || parts.some(isNaN)) return null;
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+
+    function formatSecondsToTime(sec) {
+      const total = Math.max(0, Math.floor(Number(sec) || 0));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function normalizeTimestampLabel(timeStr, seconds) {
+      const raw = String(timeStr || "").trim();
+      const match = raw.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+      if (match && !raw.includes("GMT")) {
+        return raw;
+      }
+      const dateMatch = raw.match(/(\d{1,2}):(\d{2}):(\d{2})/);
+      if (dateMatch) {
+        const h = Number(dateMatch[1]);
+        const m = Number(dateMatch[2]);
+        const s = Number(dateMatch[3]);
+        if (h === 0) return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+        return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      }
+      return formatSecondsToTime(seconds);
+    }
+
+    async function postToGas(url, payload) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data || data.status !== "ok") {
+        throw new Error(data && data.message ? data.message : "GAS通信エラー");
+      }
+      return data;
+    }
+
+    function VodReviewTab({ currentUser, gasUrl, externalVods, onVodsChange, onBusyChange, onManualSync }) {
+      const [vods, setVods] = useState(() => {
+        try {
+          const saved = localStorage.getItem(VOD_STORAGE_KEY);
+          return saved ? JSON.parse(saved) : [];
+        } catch {
+          return [];
+        }
+      });
+
+      const [selectedVodId, setSelectedVodId] = useState(() => {
+        try {
+          const saved = localStorage.getItem(VOD_STORAGE_KEY);
+          const list = saved ? JSON.parse(saved) : [];
+          return list[0]?.id || "";
+        } catch {
+          return "";
+        }
+      });
+
+      const [vodTitle, setVodTitle] = useState("");
+      const [vodUrl, setVodUrl] = useState("");
+      const [tsTime, setTsTime] = useState("");
+      const [tsComment, setTsComment] = useState("");
+      const [seekSeconds, setSeekSeconds] = useState(0);
+      const [ytApiReady, setYtApiReady] = useState(Boolean(window.YT && window.YT.Player));
+      const [isSubmitting, setIsSubmitting] = useState(false);
+
+      const playerRef = useRef(null);
+      const playerContainerId = "valoVodYtPlayer";
+
+      useEffect(() => {
+        const busy = Boolean(vodTitle.trim() || vodUrl.trim() || tsTime.trim() || tsComment.trim() || isSubmitting);
+        if (typeof onBusyChange === "function") onBusyChange(busy);
+      }, [vodTitle, vodUrl, tsTime, tsComment, isSubmitting, onBusyChange]);
+
+      useEffect(() => {
+        if (!Array.isArray(externalVods)) return;
+        const currentJson = JSON.stringify(vods);
+        const nextJson = JSON.stringify(externalVods);
+        if (currentJson !== nextJson) {
+          setVods(externalVods);
+          localStorage.setItem(VOD_STORAGE_KEY, nextJson);
+          setSelectedVodId((prev) => {
+            if (prev && externalVods.some((v) => v.id === prev)) return prev;
+            return externalVods[0]?.id || "";
+          });
+        }
+      }, [externalVods]);
+
+      const syncVodsState = (next) => {
+        setVods(next);
+        localStorage.setItem(VOD_STORAGE_KEY, JSON.stringify(next));
+        if (typeof onVodsChange === "function") onVodsChange(next);
+      };
+
+      useEffect(() => {
+        if (window.YT && window.YT.Player) {
+          setYtApiReady(true);
+          return;
+        }
+        const prevCallback = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => {
+          setYtApiReady(true);
+          if (typeof prevCallback === "function") prevCallback();
+        };
+        if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+          const tag = document.createElement("script");
+          tag.src = "https://www.youtube.com/iframe_api";
+          document.head.appendChild(tag);
+        }
+      }, []);
+
+      const currentVod = useMemo(
+        () => vods.find((v) => v.id === selectedVodId) || vods[0] || null,
+        [vods, selectedVodId]
+      );
+
+      const allComments = useMemo(() => {
+        const list = [];
+        vods.forEach((v) => {
+          (v.timestamps || []).forEach((ts) => {
+            list.push({
+              ...ts,
+              vodId: v.id,
+              vodTitle: v.title
+            });
+          });
+        });
+        return list;
+      }, [vods]);
+
+      const [commentPage, setCommentPage] = useState(1);
+      const [commentPerPage, setCommentPerPage] = useState(10);
+
+      const handleSeek = (seconds) => {
+        const sec = Number(seconds) || 0;
+        setSeekSeconds(sec);
+        if (playerRef.current && typeof playerRef.current.seekTo === "function") {
+          playerRef.current.seekTo(sec, true);
+          if (typeof playerRef.current.playVideo === "function") {
+            playerRef.current.playVideo();
+          }
+        }
+      };
+
+      const handleDeleteCommentFromList = async (vodId, tsId) => {
+        if (!window.confirm("このタイムスタンプを削除しますか？")) return;
+        const prevVods = vods;
+        const nextVods = vods.map((v) => {
+          if (v.id !== vodId) return v;
+          return { ...v, timestamps: (v.timestamps || []).filter((t) => t.id !== tsId) };
+        });
+        syncVodsState(nextVods);
+
+        if (gasUrl) {
+          setIsSubmitting(true);
+          try {
+            await postToGas(gasUrl, { action: "deleteTimestamp", tsId });
+            if (typeof onManualSync === "function") await onManualSync(true);
+          } catch (err) {
+            console.error(err);
+            syncVodsState(prevVods);
+            alert("削除の同期に失敗しました。通信状況を確認してください。");
+          } finally {
+            setIsSubmitting(false);
+          }
+        }
+      };
+
+      const handleJumpToComment = (vodId, seconds) => {
+        const sec = Number(seconds) || 0;
+        setSelectedVodId(vodId);
+        setSeekSeconds(sec);
+        if (vodId === currentVod?.id) {
+          handleSeek(sec);
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+
+      useEffect(() => {
+        if (!currentVod) {
+          if (playerRef.current && typeof playerRef.current.destroy === "function") {
+            playerRef.current.destroy();
+            playerRef.current = null;
+          }
+          return;
+        }
+
+        if (ytApiReady && window.YT && window.YT.Player) {
+          if (playerRef.current && typeof playerRef.current.loadVideoById === "function") {
+            playerRef.current.loadVideoById(currentVod.videoId, seekSeconds || 0);
+          } else {
+            playerRef.current = new window.YT.Player(playerContainerId, {
+              width: "100%",
+              height: "100%",
+              videoId: currentVod.videoId,
+              playerVars: { rel: 0, modestbranding: 1, start: seekSeconds || 0 },
+              events: {
+                onReady: (e) => {
+                  if (seekSeconds > 0) e.target.seekTo(seekSeconds, true);
+                }
+              }
+            });
+          }
+        }
+      }, [currentVod?.id, currentVod?.videoId, ytApiReady]);
+
+      const handleAddVod = async (e) => {
+        e.preventDefault();
+        if (isSubmitting) return;
+        const videoId = extractYouTubeId(vodUrl);
+        if (!videoId) {
+          alert("有効なYouTubeのURLを入力してください。");
+          return;
+        }
+        const prevVods = vods;
+        const prevSelected = selectedVodId;
+        const newVod = {
+          id: "vod_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+          title: vodTitle.trim() || `無題のVOD (${new Date().toLocaleDateString()})`,
+          videoId,
+          createdBy: currentUser?.name || "Member",
+          dept: "VALORANT",
+          timestamps: []
+        };
+        const nextVods = [newVod, ...vods];
+        syncVodsState(nextVods);
+        setSelectedVodId(newVod.id);
+        setSeekSeconds(0);
+        setVodTitle("");
+        setVodUrl("");
+
+        if (gasUrl) {
+          setIsSubmitting(true);
+          try {
+            await postToGas(gasUrl, {
+              action: "addVod",
+              id: newVod.id,
+              title: newVod.title,
+              videoId: newVod.videoId,
+              createdBy: newVod.createdBy,
+              dept: "VALORANT"
+            });
+            if (typeof onManualSync === "function") await onManualSync(true);
+          } catch (err) {
+            console.error(err);
+            syncVodsState(prevVods);
+            setSelectedVodId(prevSelected);
+            alert("VODの保存に失敗しました。通信状況を確認してください。");
+          } finally {
+            setIsSubmitting(false);
+          }
+        }
+      };
+
+      const handleDeleteVod = async () => {
+        if (!currentVod || isSubmitting) return;
+        if (!window.confirm(`「${currentVod.title}」とCommentを削除しますか？`)) return;
+        const prevVods = vods;
+        const targetId = currentVod.id;
+        const next = vods.filter((v) => v.id !== targetId);
+        syncVodsState(next);
+        setSelectedVodId(next[0]?.id || "");
+
+        if (gasUrl) {
+          setIsSubmitting(true);
+          try {
+            await postToGas(gasUrl, { action: "deleteVod", vodId: targetId });
+            if (typeof onManualSync === "function") await onManualSync(true);
+          } catch (err) {
+            console.error(err);
+            syncVodsState(prevVods);
+            setSelectedVodId(targetId);
+            alert("VODの削除に失敗しました。通信状況を確認してください。");
+          } finally {
+            setIsSubmitting(false);
+          }
+        }
+      };
+
+      const handleGrabCurrentTime = () => {
+        if (playerRef.current && typeof playerRef.current.getCurrentTime === "function") {
+          setTsTime(formatSecondsToTime(playerRef.current.getCurrentTime()));
+        } else {
+          alert("動画を再生してから押してください。");
+        }
+      };
+
+      const handleAddTimestamp = async (e) => {
+        e.preventDefault();
+        if (isSubmitting) return;
+        if (!currentVod) {
+          alert("先にYouTube動画を追加してください。");
+          return;
+        }
+        const seconds = parseTimeToSeconds(tsTime);
+        if (seconds === null) {
+          alert("時間は「12:34」または「1:05:20」の形式で入力してください。");
+          return;
+        }
+        if (!tsComment.trim()) {
+          alert("振り返りコメントを入力してください。");
+          return;
+        }
+
+        const prevVods = vods;
+        const formatted = formatSecondsToTime(seconds);
+        const newTs = {
+          id: "ts_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+          timeStr: formatted,
+          seconds,
+          comment: tsComment.trim(),
+          author: currentUser?.name || "Member"
+        };
+
+        const nextVods = vods.map((v) => {
+          if (v.id !== currentVod.id) return v;
+          const merged = [...(v.timestamps || []), newTs].sort((a, b) => a.seconds - b.seconds);
+          return { ...v, timestamps: merged };
+        });
+        syncVodsState(nextVods);
+        setTsTime("");
+        setTsComment("");
+
+        if (gasUrl) {
+          setIsSubmitting(true);
+          try {
+            await postToGas(gasUrl, {
+              action: "addTimestamp",
+              id: newTs.id,
+              vodId: currentVod.id,
+              timeStr: newTs.timeStr,
+              seconds: newTs.seconds,
+              comment: newTs.comment,
+              author: newTs.author
+            });
+            if (typeof onManualSync === "function") await onManualSync(true);
+          } catch (err) {
+            console.error(err);
+            syncVodsState(prevVods);
+            alert("コメントの保存に失敗しました。通信状況を確認してください。");
+          } finally {
+            setIsSubmitting(false);
+          }
+        }
+      };
+
+      const handleDeleteTimestamp = async (tsId) => {
+        if (!currentVod || isSubmitting) return;
+        if (!window.confirm("このCommentを削除しますか？")) return;
+        const prevVods = vods;
+        const nextVods = vods.map((v) => {
+          if (v.id !== currentVod.id) return v;
+          return { ...v, timestamps: (v.timestamps || []).filter((t) => t.id !== tsId) };
+        });
+        syncVodsState(nextVods);
+
+        if (gasUrl) {
+          setIsSubmitting(true);
+          try {
+            await postToGas(gasUrl, { action: "deleteTimestamp", tsId });
+            if (typeof onManualSync === "function") await onManualSync(true);
+          } catch (err) {
+            console.error(err);
+            syncVodsState(prevVods);
+            alert("コメントの削除に失敗しました。通信状況を確認してください。");
+          } finally {
+            setIsSubmitting(false);
+          }
+        }
+      };
+
+      return (
+        <div className="space-y-6">
+          <div className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-5 bg-[#F97316] rounded-sm"></span>
+              <p className="text-xs sm:text-sm font-bold text-gray-800">
+                #ゲームの熱狂を、一生モノの『強さ』に変える。
+              </p>
+            </div>
+            <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
+              <div>
+                Saved VODs：<span className="text-gray-900 text-sm font-black">{vods.length}</span> P
+              </div>
+              <div>
+                Comments：<span className="text-gray-900 text-sm font-black">{allComments.length}</span> p
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 space-y-5">
+              <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="bg-gray-900 px-5 py-3 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                    <span className="text-[#F97316] font-black">＋</span>
+                    New VOD Log
+                  </h2>
+                </div>
+                <form onSubmit={handleAddVod} className="p-4 flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    value={vodTitle}
+                    onChange={(e) => setVodTitle(e.target.value)}
+                    placeholder="タイトル（例: Ascent スクリム Map1）"
+                    className="flex-1 px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-xs sm:text-sm focus:outline-none focus:bg-white focus:border-[#F97316]"
+                  />
+                  <input
+                    type="text"
+                    value={vodUrl}
+                    onChange={(e) => setVodUrl(e.target.value)}
+                    placeholder="YouTube URLを貼り付け"
+                    className="flex-1 px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-xs sm:text-sm focus:outline-none focus:bg-white focus:border-[#F97316]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="px-4 py-2 rounded-lg bg-[#F97316] hover:bg-orange-600 disabled:opacity-50 text-white text-xs font-black whitespace-nowrap transition"
+                  >
+                    +ADD
+                  </button>
+                </form>
+              </div>
+
+              <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-[#F97316] shrink-0"></span>
+                  <label className="text-xs font-black text-gray-700 shrink-0">動画選択:</label>
+                  <select
+                    value={currentVod ? currentVod.id : ""}
+                    onChange={(e) => { setSelectedVodId(e.target.value); setSeekSeconds(0); }}
+                    disabled={vods.length === 0}
+                    className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-xs sm:text-sm font-bold text-gray-900 focus:outline-none focus:bg-white focus:border-[#F97316] disabled:opacity-50"
+                  >
+                    {vods.length === 0 ? (
+                      <option value="">登録された動画はありません</option>
+                    ) : (
+                      vods.map((v) => (
+                        <option key={v.id} value={v.id}>{v.title}</option>
+                      ))
+                    )}
+                  </select>
+                </div>
+                {currentVod && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteVod}
+                    disabled={isSubmitting}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 transition shrink-0"
+                  >
+                    削除
+                  </button>
+                )}
+              </div>
+
+              <div className="bg-gray-900 rounded-xl border border-gray-200 overflow-hidden aspect-video shadow-sm">
+                {!currentVod ? (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 p-6 text-center">
+                    <p className="text-sm font-bold text-gray-200 mb-1">動画が選択されていません</p>
+                    <p className="text-xs">上の「New VOD Log」からYouTubeのURLを追加してください。</p>
+                  </div>
+                ) : ytApiReady ? (
+                  <div id={playerContainerId} className="w-full h-full"></div>
+                ) : (
+                  <iframe
+                    className="w-full h-full border-0"
+                    src={`https://www.youtube.com/embed/${currentVod.videoId}?start=${seekSeconds}&rel=0`}
+                    allowFullScreen
+                    title={currentVod.title}
+                  ></iframe>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 space-y-5 flex flex-col">
+              <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="bg-gray-900 px-5 py-3 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                    <span className="text-[#F97316] font-black">＋</span>
+                    New Comment Log
+                  </h2>
+                </div>
+                <form onSubmit={handleAddTimestamp} className="p-4 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={tsTime}
+                      onChange={(e) => setTsTime(e.target.value)}
+                      placeholder="時間 (例: 12:34)"
+                      className="w-32 px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-xs font-mono font-bold text-gray-900 focus:outline-none focus:bg-white focus:border-[#F97316]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleGrabCurrentTime}
+                      className="px-3 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 border border-gray-300 text-xs font-bold text-gray-700 transition"
+                    >
+                      ⏱ 今の動画時間を取得
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={tsComment}
+                      onChange={(e) => setTsComment(e.target.value)}
+                      placeholder="気づき・改善点・メモを入力..."
+                      className="flex-1 px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-xs sm:text-sm text-gray-900 focus:outline-none focus:bg-white focus:border-[#F97316]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="px-4 py-2 rounded-lg bg-[#F97316] hover:bg-orange-600 disabled:opacity-50 text-white text-xs font-black whitespace-nowrap transition"
+                    >
+                      +ADD
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex-1 flex flex-col">
+                <h3 className="text-sm font-black text-gray-900 mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#F97316] shrink-0"></span>
+                  Comment
+                </h3>
+
+                <div className="space-y-2.5 overflow-y-auto max-h-[420px] pr-1">
+                  {!currentVod || (currentVod.timestamps || []).length === 0 ? (
+                    <p className="text-xs text-gray-400 text-center py-10">
+                      タイムスタンプはまだありません。
+                    </p>
+                  ) : (
+                    currentVod.timestamps.map((ts) => (
+                      <div
+                        key={ts.id}
+                        className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-start justify-between gap-2.5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSeek(Number(ts.seconds) || 0)}
+                          className="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-[#F97316] text-white font-mono text-xs font-bold shrink-0 whitespace-nowrap transition"
+                        >
+                          ▶ {normalizeTimestampLabel(ts.timeStr, ts.seconds)}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-gray-800 break-words leading-relaxed">
+                            {ts.comment}
+                          </p>
+                          {ts.author && (
+                            <p className="text-[11px] text-gray-500 mt-0.5">by {ts.author}</p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTimestamp(ts.id)}
+                          disabled={isSubmitting}
+                          className="text-[11px] font-bold text-gray-400 hover:text-red-600 disabled:opacity-50 shrink-0 transition"
+                        >
+                          削除
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {(() => {
+            const totalPages = Math.max(1, Math.ceil(allComments.length / commentPerPage));
+            const safePage = Math.min(commentPage, totalPages);
+            const startIndex = (safePage - 1) * commentPerPage;
+            const paginatedComments = allComments.slice(startIndex, startIndex + commentPerPage);
+
+            return (
+              <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                    All VOD Comments（最新順）
+                  </h2>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-gray-600">
+                      <span>表示件数:</span>
+                      <select
+                        value={commentPerPage}
+                        onChange={(e) => { setCommentPerPage(Number(e.target.value)); setCommentPage(1); }}
+                        className="px-2 py-1 rounded bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800"
+                      >
+                        <option value={10}>10件</option>
+                        <option value={20}>20件</option>
+                        <option value={50}>50件</option>
+                        <option value={9999}>全件</option>
+                      </select>
+                    </div>
+                    <span className="text-xs font-bold text-gray-500">
+                      {allComments.length === 0 ? "0件" : `${startIndex + 1}〜${Math.min(startIndex + commentPerPage, allComments.length)}件 / 全${allComments.length}件`}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-900 text-white text-[11px] uppercase tracking-wider">
+                        <th className="py-2.5 px-4 font-bold">動画</th>
+                        <th className="py-2.5 px-4 font-bold">時間</th>
+                        <th className="py-2.5 px-4 font-bold">コメント</th>
+                        <th className="py-2.5 px-4 font-bold">投稿者</th>
+                        <th className="py-2.5 px-4 font-bold text-right">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-xs">
+                      {paginatedComments.length === 0 ? (
+                        <tr>
+                          <td colSpan="5" className="py-8 text-center text-gray-400 font-bold">
+                            コメントはまだありません。
+                          </td>
+                        </tr>
+                      ) : (
+                        paginatedComments.map((ts) => (
+                          <tr key={`${ts.vodId}_${ts.id}`} className="hover:bg-gray-50 transition">
+                            <td className="py-2.5 px-4 font-bold text-gray-800 whitespace-nowrap">{ts.vodTitle}</td>
+                            <td className="py-2.5 px-4 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => handleJumpToComment(ts.vodId, ts.seconds)}
+                                className="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-[#F97316] text-white font-mono text-[11px] font-bold transition"
+                              >
+                                ▶ {normalizeTimestampLabel(ts.timeStr, ts.seconds)}
+                              </button>
+                            </td>
+                            <td className="py-2.5 px-4 font-bold text-gray-800">{ts.comment}</td>
+                            <td className="py-2.5 px-4 text-gray-600 whitespace-nowrap">{ts.author || "-"}</td>
+                            <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCommentFromList(ts.vodId, ts.id)}
+                                disabled={isSubmitting}
+                                className="text-gray-400 hover:text-red-600 disabled:opacity-50 font-bold text-[11px] transition"
+                              >
+                                削除
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="px-5 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setCommentPage((p) => Math.max(1, p - 1))}
+                      disabled={safePage === 1}
+                      className="px-3 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 transition"
+                    >
+                      ← 前へ
+                    </button>
+                    <span className="text-xs font-bold text-gray-600">
+                      {safePage} / {totalPages} ページ
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCommentPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={safePage === totalPages}
+                      className="px-3 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 transition"
+                    >
+                      次へ →
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+      );
+    }
+
+    function App() {
+      const [activeTab, setActiveTab] = useState("analytics");
+
+      const [currentUser, setCurrentUser] = useState(() => {
+        const saved = localStorage.getItem(USER_STORAGE_KEY);
+        if (!saved) return null;
+        try {
+          const parsed = JSON.parse(saved);
+          if (Date.now() - parsed.loginTime > SESSION_DURATION_MS) {
+            localStorage.removeItem(USER_STORAGE_KEY);
+            return null;
+          }
+          return parsed;
+        } catch {
+          return null;
+        }
+      });
+
+      const [idInput, setIdInput] = useState("");
+      const [passInput, setPassInput] = useState("");
+      const [authError, setAuthError] = useState(false);
+      const [authLoading, setAuthLoading] = useState(false);
+
+      useEffect(() => {
+        if (!currentUser) return;
+        const timer = setInterval(() => {
+          const saved = localStorage.getItem(USER_STORAGE_KEY);
+          if (!saved) {
+            setCurrentUser(null);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(saved);
+            if (Date.now() - parsed.loginTime > SESSION_DURATION_MS) {
+              localStorage.removeItem(USER_STORAGE_KEY);
+              setCurrentUser(null);
+            }
+          } catch {
+            setCurrentUser(null);
+          }
+        }, 60 * 1000);
+        return () => clearInterval(timer);
+      }, [currentUser]);
+
+      const handleLogin = async (e) => {
+        e.preventDefault();
+        if (!AUTH_GAS_URL) {
+          alert("認証用のスプレッドシートURLが設定されていません。");
+          return;
+        }
+        setAuthLoading(true);
+        setAuthError(false);
+
+        try {
+          const res = await fetch(AUTH_GAS_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain" },
+            body: JSON.stringify({
+              action: "login",
+              id: idInput.trim(),
+              pass: passInput
+            })
+          });
+          const data = await res.json();
+
+          if (data.status === "ok" && data.user) {
+            const session = {
+              id: data.user.id,
+              name: data.user.name,
+              loginTime: Date.now()
+            };
+            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(session));
+            setCurrentUser(session);
+            setAuthError(false);
+          } else {
+            setAuthError(true);
+          }
+        } catch (err) {
+          setAuthError(true);
+        } finally {
+          setAuthLoading(false);
+        }
+      };
+
+      const handleLogout = () => {
+        localStorage.removeItem(USER_STORAGE_KEY);
+        setCurrentUser(null);
+        setIdInput("");
+        setPassInput("");
+      };
+
+      const [gasUrl] = useState(() => {
+        return DEFAULT_GAS_URL || localStorage.getItem("addform_gas_url") || "";
+      });
+
+      const [logs, setLogs] = useState(() => {
+        try {
+          const local = localStorage.getItem(LOG_STORAGE_KEY);
+          return local ? JSON.parse(local) : SAMPLE_LOGS;
+        } catch {
+          return SAMPLE_LOGS;
+        }
+      });
+
+      const [vods, setVods] = useState(() => {
+        try {
+          const saved = localStorage.getItem(VOD_STORAGE_KEY);
+          return saved ? JSON.parse(saved) : [];
+        } catch {
+          return [];
+        }
+      });
+
+      const [loading, setLoading] = useState(false);
+      const [isSaving, setIsSaving] = useState(false);
+      const [vodBusy, setVodBusy] = useState(false);
+      const [lastSyncedAt, setLastSyncedAt] = useState("");
+
+      const [match, setMatch] = useState("");
+      const [side, setSide] = useState("Attack");
+      const [result, setResult] = useState("Win");
+      const [economy, setEconomy] = useState("フルバイ");
+      const [cause, setCause] = useState(MASTER.cause[0]);
+      const [manAdvantage, setManAdvantage] = useState("順当");
+      const [phase, setPhase] = useState("ミッドラウンド");
+      const [memo, setMemo] = useState("");
+
+      const [filter1Key, setFilter1Key] = useState("");
+      const [filter1Val, setFilter1Val] = useState("");
+      const [filter2Key, setFilter2Key] = useState("");
+      const [filter2Val, setFilter2Val] = useState("");
+      const [showReport, setShowReport] = useState(false);
+      const [logPage, setLogPage] = useState(1);
+      const [logPerPage, setLogPerPage] = useState(10);
+
+      const isFormDirty = Boolean(match.trim() || memo.trim());
+      const isAnyBusy = isSaving || vodBusy || isFormDirty;
+
+      const fetchLogs = useCallback(async (targetUrl = gasUrl, silent = false) => {
+        if (!targetUrl) return;
+        if (silent && (isSaving || vodBusy || isFormDirty)) return;
+
+        if (!silent) setLoading(true);
+        try {
+          const res = await fetch(`${targetUrl}?t=${Date.now()}`, { cache: "no-store" });
+          const data = await res.json();
+          if (data.status === "ok") {
+            if (Array.isArray(data.logs)) {
+              const nextLogsJson = JSON.stringify(data.logs);
+              setLogs((prev) => {
+                if (JSON.stringify(prev) === nextLogsJson) return prev;
+                localStorage.setItem(LOG_STORAGE_KEY, nextLogsJson);
+                return data.logs;
+              });
+            }
+            if (Array.isArray(data.vods)) {
+              const nextVodsJson = JSON.stringify(data.vods);
+              setVods((prev) => {
+                if (JSON.stringify(prev) === nextVodsJson) return prev;
+                localStorage.setItem(VOD_STORAGE_KEY, nextVodsJson);
+                return data.vods;
+              });
+            }
+            const now = new Date();
+            setLastSyncedAt(
+              `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`
+            );
+          }
+        } catch (err) {
+          console.error(err);
+        } finally {
+          if (!silent) setLoading(false);
+        }
+      }, [gasUrl, isSaving, vodBusy, isFormDirty]);
+
+      useEffect(() => {
+        if (!currentUser || !gasUrl) return;
+        fetchLogs(gasUrl, false);
+
+        const interval = setInterval(() => {
+          if (!document.hidden) {
+            fetchLogs(gasUrl, true);
+          }
+        }, SYNC_INTERVAL_MS);
+
+        const handleVisibilityChange = () => {
+          if (!document.hidden) {
+            fetchLogs(gasUrl, true);
+          }
+        };
+
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        return () => {
+          clearInterval(interval);
+          document.removeEventListener("visibilitychange", handleVisibilityChange);
+        };
+      }, [currentUser, gasUrl, fetchLogs]);
+
+      const handleAddLog = async (e) => {
+        e.preventDefault();
+        if (isSaving) return;
+        const matchLabel = match.trim() || "未記入";
+        const confirmText = [
+          "以下の内容でラウンド結果を記録しますか？",
+          "",
+          "・マップ / ラウンド：" + matchLabel,
+          "・サイド：" + side + " ／ 結果：" + result,
+          "・バイ状況：" + economy,
+          "・勝敗の主因：" + cause,
+          "・人数状況：" + manAdvantage + " ／ フェーズ：" + phase,
+          "・メモ：" + (memo.trim() || "なし")
+        ].join("
+");
+
+        if (!window.confirm(confirmText)) return;
+
+        const prevLogs = logs;
+        const newEntry = {
+          match: matchLabel,
+          side,
+          result,
+          economy,
+          cause,
+          manAdvantage,
+          phase,
+          memo: memo.trim()
+        };
+
+        const updated = [newEntry, ...logs];
+        setLogs(updated);
+        localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(updated));
+        setMemo("");
+
+        if (gasUrl) {
+          setIsSaving(true);
+          try {
+            await postToGas(gasUrl, { action: "add", row: newEntry });
+            await fetchLogs(gasUrl, true);
+          } catch (err) {
+            console.error(err);
+            setLogs(prevLogs);
+            localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(prevLogs));
+            alert("保存に失敗しました。通信状況を確認してください。");
+          } finally {
+            setIsSaving(false);
+          }
+        }
+      };
+
+      const handleDeleteLog = async (index) => {
+        if (isSaving) return;
+        if (!window.confirm("このLogを削除しますか？")) return;
+        const prevLogs = logs;
+        const target = logs[index];
+        const updated = logs.filter((_, i) => i !== index);
+        setLogs(updated);
+        localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(updated));
+
+        if (gasUrl) {
+          setIsSaving(true);
+          try {
+            await postToGas(gasUrl, {
+              action: "delete",
+              rowNumber: target && target.rowNumber ? target.rowNumber : undefined,
+              index
+            });
+            await fetchLogs(gasUrl, true);
+          } catch (err) {
+            console.error(err);
+            setLogs(prevLogs);
+            localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(prevLogs));
+            alert("削除の同期に失敗しました。通信状況を確認してください。");
+          } finally {
+            setIsSaving(false);
+          }
+        }
+      };
+
+      const handleDownloadCSV = () => {
+        const headers = ["マップ / ラウンド", "サイド", "結果", "バイ状況", "勝敗の主因", "人数状況", "フェーズ", "メモ"];
+        const rows = logs.map((l) => [
+          l.match, l.side, l.result, l.economy, l.cause, l.manAdvantage, l.phase, l.memo
+        ]);
+        const csv = [headers, ...rows]
+          .map((r) => r.map((v) => '"' + String(v || "").replace(/"/g, '""') + '"').join(","))
+          .join("
+");
+        const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "ADDFORM_VALORANT_Log_" + new Date().toISOString().slice(0, 10) + ".csv";
+        a.click();
+      };
+
+      const filteredLogs = useMemo(() => {
+        return logs.filter((item) => {
+          if (filter1Key && filter1Val && item[filter1Key] !== filter1Val) return false;
+          if (filter2Key && filter2Val && item[filter2Key] !== filter2Val) return false;
+          return true;
+        });
+      }, [logs, filter1Key, filter1Val, filter2Key, filter2Val]);
+
+      const stats = useMemo(() => {
+        const calcRate = (num, den) => (den === 0 ? 0 : (num / den) * 100);
+
+        const summarizeGroup = (subset) => {
+          const total = subset.length;
+          const win = subset.filter((l) => l.result === "Win").length;
+          const lose = subset.filter((l) => l.result === "Lose").length;
+          const fullBuyLoss = subset.filter((l) => l.result === "Lose" && l.economy === "フルバイ").length;
+          return { total, win, lose, fullBuyLoss, winRate: calcRate(win, total) };
+        };
+
+        const overall = summarizeGroup(filteredLogs);
+        const attack = summarizeGroup(filteredLogs.filter((l) => l.side === "Attack"));
+        const defense = summarizeGroup(filteredLogs.filter((l) => l.side === "Defense"));
+
+        const allLosses = filteredLogs.filter((l) => l.result !== "Win").length;
+        const causes = MASTER.cause.map((c) => {
+          const sub = filteredLogs.filter((l) => l.cause === c);
+          const total = sub.length;
+          const win = sub.filter((l) => l.result === "Win").length;
+          const lossCount = sub.filter((l) => l.result !== "Win").length;
+          return {
+            name: c,
+            total,
+            win,
+            lossCount,
+            winRate: calcRate(win, total),
+            lossShare: calcRate(lossCount, allLosses)
+          };
+        });
+
+        const economies = MASTER.economy.map((e) => {
+          const sub = filteredLogs.filter((l) => l.economy === e);
+          const total = sub.length;
+          const win = sub.filter((l) => l.result === "Win").length;
+          const lossCount = sub.filter((l) => l.result !== "Win").length;
+          const manAdvantageDrop = sub.filter((l) => l.manAdvantage === "人数有利で崩壊").length;
+          return {
+            name: e,
+            total,
+            win,
+            lossCount,
+            winRate: calcRate(win, total),
+            advantageDropRate: calcRate(manAdvantageDrop, total)
+          };
+        });
+
+        const manAdvantages = MASTER.manAdvantage.map((m) => {
+          const sub = filteredLogs.filter((l) => l.manAdvantage === m);
+          const s = summarizeGroup(sub);
+          return { label: "人数状況：" + m, ...s };
+        });
+
+        const phases = MASTER.phase.map((p) => {
+          const sub = filteredLogs.filter((l) => l.phase === p);
+          const s = summarizeGroup(sub);
+          return { label: "フェーズ：" + p, ...s };
+        });
+
+        const conditions = [...manAdvantages, ...phases];
+
+        return { overall, attack, defense, causes, economies, conditions };
+      }, [filteredLogs]);
+
+      const getWinRateBadge = (rate, total) => {
+        if (total === 0) return "text-gray-400";
+        if (rate < 40) return "bg-red-50 text-red-700 font-bold border border-red-200";
+        if (rate >= 60) return "bg-emerald-50 text-emerald-700 font-bold border border-emerald-200";
+        return "text-gray-800 font-semibold";
+      };
+
+      const getLossShareBadge = (share, lossCount) => {
+        if (lossCount === 0) return "text-gray-400";
+        if (share >= 30) return "bg-red-50 text-red-700 font-bold border border-red-200";
+        return "text-gray-700 font-medium";
+      };
+
+      if (!currentUser) {
+        return (
+          <div className="min-h-screen bg-[#F2F2F2] flex flex-col items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+              <div className="h-1.5 w-full bg-[#F97316]"></div>
+              <div className="p-8">
+                <div className="text-center mb-6">
+                  <div className="inline-flex items-baseline justify-center gap-0.5 mb-2">
+                    <span className="text-2xl font-black tracking-tight text-gray-900">ADD-FORM</span>
+                    <span className="text-lg font-extrabold text-gray-900">.esports</span>
+                  </div>
+                  <p className="text-xs font-bold tracking-wider text-gray-500 uppercase">
+                    Dashboard-VALORANT-TOP
+                  </p>
+                  <div className="mt-3 pt-3 border-t border-gray-100">
+                    <p className="text-xs text-gray-600 font-medium">
+                      あなたの『カタチ』に新しい <span className="text-[#F97316] font-black">＋</span> を。
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                      ログイン ID
+                    </label>
+                    <input
+                      type="text"
+                      value={idInput}
+                      onChange={(e) => setIdInput(e.target.value)}
+                      placeholder="ID"
+                      className="w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 text-gray-900 text-sm focus:outline-none focus:bg-white focus:border-[#F97316] transition"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                      パスワード
+                    </label>
+                    <input
+                      type="password"
+                      value={passInput}
+                      onChange={(e) => setPassInput(e.target.value)}
+                      placeholder="Password"
+                      className="w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 text-gray-900 text-sm focus:outline-none focus:bg-white focus:border-[#F97316] transition"
+                      required
+                    />
+                  </div>
+
+                  {authError && (
+                    <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                      IDまたはパスワードが正しくありません。
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full py-3.5 rounded-lg bg-gray-900 hover:bg-gray-800 disabled:opacity-50 text-white font-bold text-sm tracking-wide transition flex items-center justify-center gap-2 shadow-sm"
+                  >
+                    <span>{authLoading ? "..." : "ログイン"}</span>
+                    <span className="text-[#F97316] font-black">＋</span>
+                  </button>
+                </form>
+
+                <p className="mt-6 text-center text-[11px] text-gray-400">
+                  ※ パスワードを忘れた場合は管理者へ連絡ください
+                </p>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (showReport && activeTab === "analytics") {
+        const keyLabels = {
+          side: "サイド（攻/受）",
+          result: "結果",
+          economy: "バイ状況",
+          cause: "勝敗の主因",
+          manAdvantage: "人数状況",
+          phase: "フェーズ"
+        };
+        const cond1Text = filter1Key ? `${keyLabels[filter1Key]}：${filter1Val || "すべて"}` : "指定なし";
+        const cond2Text = filter2Key ? `${keyLabels[filter2Key]}：${filter2Val || "すべて"}` : "指定なし";
+
+        const rTotal = filteredLogs.length;
+        const rWins = filteredLogs.filter(l => l.result === "Win").length;
+        const rLosses = filteredLogs.filter(l => l.result !== "Win").length;
+        const rAdvCollapse = filteredLogs.filter(l => l.manAdvantage === "人数有利で崩壊").length;
+        const rFullBuy = filteredLogs.filter(l => l.economy === "フルバイ").length;
+        const rFullBuyWins = filteredLogs.filter(l => l.economy === "フルバイ" && l.result === "Win").length;
+
+        const rWinRate = rTotal > 0 ? ((rWins / rTotal) * 100).toFixed(1) : "0.0";
+        const rAdvCollapseRate = rTotal > 0 ? ((rAdvCollapse / rTotal) * 100).toFixed(1) : "0.0";
+        const rFullBuyWinRate = rFullBuy > 0 ? ((rFullBuyWins / rFullBuy) * 100).toFixed(1) : "0.0";
+        const rShareOfAll = logs.length > 0 ? ((rTotal / logs.length) * 100).toFixed(1) : "0.0";
+
+        const winCauseRanking = MASTER.cause.map(c => {
+          const count = filteredLogs.filter(l => l.cause === c && l.result === "Win").length;
+          const share = rWins > 0 ? ((count / rWins) * 100).toFixed(1) : "0.0";
+          return { name: c, count, share: Number(share) };
+        }).filter(c => c.count > 0).sort((a, b) => b.count - a.count);
+
+        const causeRanking = MASTER.cause.map(c => {
+          const count = filteredLogs.filter(l => l.cause === c && l.result !== "Win").length;
+          const share = rLosses > 0 ? ((count / rLosses) * 100).toFixed(1) : "0.0";
+          return { name: c, count, share: Number(share) };
+        }).filter(c => c.count > 0).sort((a, b) => b.count - a.count);
+
+        const economyBalanceStats = MASTER.economy.map(e => {
+          const eLogs = filteredLogs.filter(l => l.economy === e);
+          const eWins = eLogs.filter(l => l.result === "Win").length;
+          const eDefeats = eLogs.length - eWins;
+          const winRate = eLogs.length > 0 ? Number(((eWins / eLogs.length) * 100).toFixed(1)) : 0;
+          const lossRate = eLogs.length > 0 ? Number((100 - winRate).toFixed(1)) : 0;
+          return { name: e, total: eLogs.length, wins: eWins, defeats: eDefeats, winRate, lossRate };
+        }).filter(e => e.total > 0).sort((a, b) => b.winRate - a.winRate);
+
+        return (
+          <div className="min-h-screen bg-[#F2F2F2] text-gray-900 pb-12">
+            <header className="bg-white border-b border-gray-200 sticky top-0 z-30">
+              <div className="h-1 w-full bg-[#F97316]"></div>
+              <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-0.5 leading-none shrink-0">
+                    <span className="text-lg sm:text-xl font-black tracking-tight text-gray-900 whitespace-nowrap">ADD-FORM</span>
+                    <span className="text-[11px] sm:text-sm font-extrabold text-gray-900 mt-0.5 sm:mt-0">.esports</span>
+                  </div>
+                  <span className="text-[11px] sm:text-xs font-bold text-gray-500">ANALYSIS REPORT</span>
+                </div>
+
+                <button
+                  onClick={() => setShowReport(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-bold bg-gray-900 hover:bg-gray-800 text-white transition"
+                >
+                  ← ダッシュボードに戻る
+                </button>
+              </div>
+            </header>
+
+            <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+              <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+                <div className="text-xs font-bold text-[#F97316] mb-1">条件別分析</div>
+                <h2 className="text-lg font-black text-gray-900 mb-3">REPORT</h2>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-3 py-1.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800">
+                    第一条件：{cond1Text}
+                  </span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800">
+                    第二条件：{cond2Text}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-bold text-gray-500">該当ラウンド数</div>
+                  <div className="text-2xl font-black text-gray-900 mt-1">{rTotal}<span className="text-xs font-bold text-gray-500 ml-1">R</span></div>
+                  <div className="text-[11px] font-bold text-gray-500 mt-1">全体の {rShareOfAll}%</div>
+                </div>
+                <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-bold text-gray-500">ラウンド勝率</div>
+                  <div className={`text-2xl font-black mt-1 ${Number(rWinRate) >= 60 ? "text-emerald-600" : Number(rWinRate) < 40 ? "text-red-600" : "text-gray-900"}`}>
+                    {rWinRate}<span className="text-xs font-bold ml-0.5">%</span>
+                  </div>
+                  <div className="text-[11px] font-bold text-gray-500 mt-1">{rWins}勝 / {rLosses}敗</div>
+                </div>
+                <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-bold text-gray-500">人数有利崩壊率</div>
+                  <div className={`text-2xl font-black mt-1 ${Number(rAdvCollapseRate) >= 20 ? "text-red-600" : "text-gray-900"}`}>
+                    {rAdvCollapseRate}<span className="text-xs font-bold ml-0.5">%</span>
+                  </div>
+                  <div className="text-[11px] font-bold text-gray-500 mt-1">該当：{rAdvCollapse} / {rTotal}R</div>
+                </div>
+                <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-bold text-gray-500">フルバイ勝率</div>
+                  <div className="text-2xl font-black text-gray-900 mt-1">{rFullBuyWinRate}<span className="text-xs font-bold ml-0.5">%</span></div>
+                  <div className="text-[11px] font-bold text-gray-500 mt-1">フルバイ：{rFullBuyWins} / {rFullBuy}R</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+                  <h3 className="text-sm font-black text-gray-900 mb-3 flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    この条件での勝因（Win）
+                  </h3>
+                  {winCauseRanking.length === 0 ? (
+                    <p className="text-xs text-gray-500">勝利データはありません。</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {winCauseRanking.map((item, idx) => (
+                        <div key={item.name} className="space-y-1">
+                          <div className="flex justify-between text-xs font-bold">
+                            <span>{idx + 1}. {item.name}</span>
+                            <span className={item.share >= 30 ? "text-emerald-600 font-black" : "text-gray-700"}>
+                              {item.share}% ({item.count}件)
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                            <div className={`h-full ${item.share >= 30 ? "bg-emerald-500" : "bg-gray-700"}`} style={{ width: `${item.share}%` }}></div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+                  <h3 className="text-sm font-black text-gray-900 mb-3 flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                    この条件での敗因（Lose）
+                  </h3>
+                  {causeRanking.length === 0 ? (
+                    <p className="text-xs text-gray-500">敗北データはありません。</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {causeRanking.map((item, idx) => (
+                        <div key={item.name} className="space-y-1">
+                          <div className="flex justify-between text-xs font-bold">
+                            <span>{idx + 1}. {item.name}</span>
+                            <span className={item.share >= 30 ? "text-red-600 font-black" : "text-gray-700"}>
+                              {item.share}% ({item.count}件)
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                            <div className={`h-full ${item.share >= 30 ? "bg-red-500" : "bg-gray-700"}`} style={{ width: `${item.share}%` }}></div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                    この条件でのバイ状況別 Win vs Lose
+                  </h3>
+                  <div className="flex items-center gap-4 text-[11px] font-bold">
+                    <span className="flex items-center gap-1.5 text-emerald-700">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>
+                      Win
+                    </span>
+                    <span className="flex items-center gap-1.5 text-red-700">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-red-500 inline-block"></span>
+                      Lose
+                    </span>
+                  </div>
+                </div>
+
+                {economyBalanceStats.length === 0 ? (
+                  <p className="text-xs text-gray-500">データがありません。</p>
+                ) : (
+                  <div className="space-y-4">
+                    {economyBalanceStats.map((e) => (
+                      <div key={e.name} className="p-3.5 rounded-xl bg-[#F2F2F2] border border-gray-200/80 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs sm:text-sm font-black text-gray-900">{e.name}</span>
+                            <span className="text-[11px] font-bold text-gray-500 bg-white px-2 py-0.5 rounded border border-gray-200">
+                              全 {e.total} R
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3 text-xs font-black">
+                            <span className="text-emerald-600">
+                              勝率 {e.winRate}% <span className="text-[11px] font-bold text-gray-500">({e.wins}勝)</span>
+                            </span>
+                            <span className="text-gray-300">|</span>
+                            <span className="text-red-600">
+                              負け率 {e.lossRate}% <span className="text-[11px] font-bold text-gray-500">({e.defeats}敗)</span>
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="w-full h-4 bg-gray-200 rounded-full overflow-hidden flex shadow-inner">
+                          {e.winRate > 0 && (
+                            <div
+                              className="bg-emerald-500 h-full flex items-center justify-start pl-2 text-[10px] font-black text-white transition-all duration-300"
+                              style={{ width: `${e.winRate}%` }}
+                            >
+                              {e.winRate >= 15 ? `${e.winRate}%` : ""}
+                            </div>
+                          )}
+                          {e.lossRate > 0 && (
+                            <div
+                              className="bg-red-500 h-full flex items-center justify-end pr-2 text-[10px] font-black text-white transition-all duration-300"
+                              style={{ width: `${e.lossRate}%` }}
+                            >
+                              {e.lossRate >= 15 ? `${e.lossRate}%` : ""}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+                <h3 className="text-sm font-black text-gray-900 mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                  該当記録
+                </h3>
+                <div className="divide-y divide-gray-100">
+                  {filteredLogs.map((log, i) => (
+                    <div key={i} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-gray-500">{log.match}</span>
+                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                          log.result === "Win" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
+                        }`}>
+                          {log.result}
+                        </span>
+                        <span className="font-bold text-gray-800">
+                          {log.side} / {log.economy} / {log.cause}
+                        </span>
+                      </div>
+                      <span className="text-gray-600">
+                        {log.memo || "（メモなし）"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </main>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen bg-[#F2F2F2] text-gray-900 pb-12">
+          <header className="bg-white border-b border-gray-200 sticky top-0 z-30">
+            <div className="h-1 w-full bg-[#F97316]"></div>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-2.5 pb-0 flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-wrap items-end gap-4 sm:gap-5">
+                <div className="flex items-center gap-3 pb-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-0.5 leading-none shrink-0">
+                    <span className="text-lg sm:text-xl font-black tracking-tight text-gray-900 whitespace-nowrap">ADD-FORM</span>
+                    <span className="text-[11px] sm:text-sm font-extrabold text-gray-900 mt-0.5 sm:mt-0">.esports</span>
+                  </div>
+                  <span className="h-6 sm:h-4 w-[1px] bg-gray-300 shrink-0"></span>
+                  <span className="text-[11px] sm:text-sm font-bold text-gray-600 leading-tight">
+                    Dashboard-VALORANT-TOP
+                  </span>
+                </div>
+
+                <nav className="flex items-end gap-1" aria-label="Dashboard Tabs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("analytics")}
+                    className={`px-4 py-2 text-xs font-black rounded-t-lg border-t border-x transition -mb-px ${
+                      activeTab === "analytics"
+                        ? "bg-[#F2F2F2] text-gray-900 border-gray-200 border-b-[#F2F2F2] relative z-10"
+                        : "bg-gray-100/80 text-gray-500 border-transparent hover:bg-gray-100 hover:text-gray-800"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {activeTab === "analytics" && <span className="w-1.5 h-1.5 rounded-full bg-[#F97316]"></span>}
+                      Analytics
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowReport(false); setActiveTab("vod"); }}
+                    className={`px-4 py-2 text-xs font-black rounded-t-lg border-t border-x transition -mb-px ${
+                      activeTab === "vod"
+                        ? "bg-[#F2F2F2] text-gray-900 border-gray-200 border-b-[#F2F2F2] relative z-10"
+                        : "bg-gray-100/80 text-gray-500 border-transparent hover:bg-gray-100 hover:text-gray-800"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {activeTab === "vod" && <span className="w-1.5 h-1.5 rounded-full bg-[#F97316]"></span>}
+                      VOD Review
+                    </span>
+                  </button>
+                </nav>
+              </div>
+
+              <div className="flex items-center gap-2 sm:gap-3 pb-2.5">
+                {loading && (
+                  <span className="text-[11px] font-bold text-[#F97316]">同期中...</span>
+                )}
+                {!loading && lastSyncedAt && (
+                  <span className="hidden md:inline text-[11px] font-bold text-gray-400">
+                    同期 {lastSyncedAt}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => fetchLogs(gasUrl, false)}
+                  disabled={loading}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 transition"
+                >
+                  更新
+                </button>
+                {activeTab === "analytics" && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadCSV}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 transition"
+                  >
+                    CSV出力
+                  </button>
+                )}
+
+                <div className="h-4 w-px bg-gray-300 mx-0.5"></div>
+
+                <span className="text-xs font-bold text-gray-700">
+                  {currentUser.name}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 transition"
+                >
+                  ログアウト
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+            {activeTab === "vod" ? (
+              <VodReviewTab
+                currentUser={currentUser}
+                gasUrl={gasUrl}
+                externalVods={vods}
+                onVodsChange={(next) => {
+                  setVods(next);
+                  localStorage.setItem(VOD_STORAGE_KEY, JSON.stringify(next));
+                }}
+                onBusyChange={setVodBusy}
+                onManualSync={(silent) => fetchLogs(gasUrl, silent)}
+              />
+            ) : (
+              <>
+                <div className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-5 bg-[#F97316] rounded-sm"></span>
+                    <p className="text-xs sm:text-sm font-bold text-gray-800">
+                      #ゲームの熱狂を、一生モノの『強さ』に変える。
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
+                    {isAnyBusy && (
+                      <span className="text-[11px] text-[#F97316]">編集中・同期待機中</span>
+                    )}
+                    <div>
+                      Total ROUNDS：<span className="text-gray-900 text-sm font-black">{stats.overall.total}</span> R
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-4">
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden sticky top-20">
+                      <div className="bg-gray-900 px-5 py-3.5 flex items-center justify-between">
+                        <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                          <span className="text-[#F97316] font-black">＋</span>
+                          New ROUND Log
+                        </h2>
+                        <span className="text-[11px] text-gray-400"></span>
+                      </div>
+
+                      <form onSubmit={handleAddLog} className="p-5 space-y-4">
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1">マップ / ラウンド</label>
+                          <input
+                            type="text"
+                            value={match}
+                            onChange={(e) => setMatch(e.target.value)}
+                            placeholder="例: Ascent R5"
+                            className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-sm text-gray-900 focus:outline-none focus:bg-white focus:border-[#F97316]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">サイド（攻/受）</label>
+                          <div className="grid grid-cols-2 gap-2">
+                            {MASTER.side.map((item) => (
+                              <button
+                                type="button"
+                                key={item}
+                                onClick={() => setSide(item)}
+                                className={"py-2 rounded-lg text-xs font-bold border transition " + (
+                                  side === item
+                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
+                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                )}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">結果</label>
+                          <div className="grid grid-cols-2 gap-2">
+                            {MASTER.result.map((item) => {
+                              let activeStyle = "bg-gray-900 text-white border-gray-900";
+                              if (result === item && item === "Win") activeStyle = "bg-emerald-600 text-white border-emerald-600";
+                              if (result === item && item === "Lose") activeStyle = "bg-red-600 text-white border-red-600";
+                              return (
+                                <button
+                                  type="button"
+                                  key={item}
+                                  onClick={() => setResult(item)}
+                                  className={"py-2 rounded-lg text-xs font-bold border transition " + (
+                                    result === item
+                                      ? activeStyle
+                                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  )}
+                                >
+                                  {item}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">バイ状況（経済）</label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {MASTER.economy.map((item) => (
+                              <button
+                                type="button"
+                                key={item}
+                                onClick={() => setEconomy(item)}
+                                className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
+                                  economy === item
+                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
+                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                )}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">勝敗の主因（プロセス）</label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {MASTER.cause.map((item) => (
+                              <button
+                                type="button"
+                                key={item}
+                                onClick={() => setCause(item)}
+                                className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
+                                  cause === item
+                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
+                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                )}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">人数状況</label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {MASTER.manAdvantage.map((item) => (
+                              <button
+                                type="button"
+                                key={item}
+                                onClick={() => setManAdvantage(item)}
+                                className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
+                                  manAdvantage === item
+                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
+                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                )}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">フェーズ</label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {MASTER.phase.map((item) => (
+                              <button
+                                type="button"
+                                key={item}
+                                onClick={() => setPhase(item)}
+                                className={"px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition " + (
+                                  phase === item
+                                    ? "bg-[#4c4c4c] text-white border-[#4c4c4c]"
+                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                )}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1">メモ（振り返り補足）</label>
+                          <input
+                            type="text"
+                            value={memo}
+                            onChange={(e) => setMemo(e.target.value)}
+                            placeholder="例: 5v4カバー遅れ、スキル合わせなど"
+                            className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-sm text-gray-900 focus:outline-none focus:bg-white focus:border-[#F97316]"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={isSaving}
+                          className="w-full py-3 rounded-lg bg-[#F97316] hover:bg-orange-600 disabled:opacity-50 text-white font-black text-sm tracking-wide shadow-sm transition flex items-center justify-center gap-1.5"
+                        >
+                          <span>{isSaving ? "保存中..." : "＋ ADD"}</span>
+                        </button>
+                      </form>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-8 space-y-6">
+                    <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <span className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                          FILTER
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs font-bold text-gray-600">
+                            該当件数: <span className="text-[#F97316] font-black">{filteredLogs.length}</span> / {logs.length} 件
+                          </span>
+                          {(filter1Key || filter2Key) && (
+                            <button
+                              type="button"
+                              onClick={() => { setFilter1Key(""); setFilter1Val(""); setFilter2Key(""); setFilter2Val(""); }}
+                              className="px-2.5 py-1 rounded text-[11px] font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 transition"
+                            >
+                              リセット
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setShowReport(true)}
+                            className="px-3.5 py-1 rounded text-[11px] font-bold bg-[#F97316] hover:bg-orange-600 text-white shadow-sm transition"
+                          >
+                            REPORT
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="p-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 space-y-2">
+                          <div className="text-[11px] font-bold text-gray-600">第一条件</div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={filter1Key}
+                              onChange={(e) => { setFilter1Key(e.target.value); setFilter1Val(""); }}
+                              className="px-2.5 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-800"
+                            >
+                              <option value="">Category</option>
+                              <option value="side">サイド（攻/受）</option>
+                              <option value="result">結果</option>
+                              <option value="economy">バイ状況</option>
+                              <option value="cause">勝敗の主因</option>
+                              <option value="manAdvantage">人数状況</option>
+                              <option value="phase">フェーズ</option>
+                            </select>
+                            <select
+                              value={filter1Val}
+                              onChange={(e) => setFilter1Val(e.target.value)}
+                              disabled={!filter1Key}
+                              className="px-2.5 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-800 disabled:opacity-50"
+                            >
+                              <option value="">すべて</option>
+                              {filter1Key && MASTER[filter1Key].map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 space-y-2">
+                          <div className="text-[11px] font-bold text-gray-600">第二条件</div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={filter2Key}
+                              onChange={(e) => { setFilter2Key(e.target.value); setFilter2Val(""); }}
+                              className="px-2.5 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-800"
+                            >
+                              <option value="">Category</option>
+                              <option value="side">サイド（攻/受）</option>
+                              <option value="result">結果</option>
+                              <option value="economy">バイ状況</option>
+                              <option value="cause">勝敗の主因</option>
+                              <option value="manAdvantage">人数状況</option>
+                              <option value="phase">フェーズ</option>
+                            </select>
+                            <select
+                              value={filter2Val}
+                              onChange={(e) => setFilter2Val(e.target.value)}
+                              disabled={!filter2Key}
+                              className="px-2.5 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-800 disabled:opacity-50"
+                            >
+                              <option value="">すべて</option>
+                              {filter2Key && MASTER[filter2Key].map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                      <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between">
+                        <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                          1. 全体ラウンド戦績
+                        </h3>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs sm:text-sm text-left">
+                          <thead className="bg-gray-900 text-white text-xs">
+                            <tr>
+                              <th className="px-4 py-2.5 font-bold">Category</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Total</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Lose</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win %</th>
+                              <th className="px-4 py-2.5 font-bold text-right">FullBuy Loss</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-200">
+                            {[
+                              { label: "全体合計", data: stats.overall, bold: true },
+                              { label: "Attack", data: stats.attack, bold: false },
+                              { label: "Defense", data: stats.defense, bold: false }
+                            ].map((row) => (
+                              <tr key={row.label} className={row.bold ? "bg-gray-50 font-bold" : "hover:bg-gray-50"}>
+                                <td className="px-4 py-3 text-gray-900">{row.label}</td>
+                                <td className="px-4 py-3 text-right">{row.data.total}</td>
+                                <td className="px-4 py-3 text-right text-emerald-700 font-semibold">{row.data.win}</td>
+                                <td className="px-4 py-3 text-right text-red-700 font-semibold">{row.data.lose}</td>
+                                <td className="px-4 py-3 text-right">
+                                  <span className={"px-2 py-0.5 rounded text-xs " + getWinRateBadge(row.data.winRate, row.data.total)}>
+                                    {row.data.winRate.toFixed(1)}%
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-right text-amber-700 font-semibold">{row.data.fullBuyLoss}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                      <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between">
+                        <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                          2. 勝敗の主因（プロセス）
+                        </h3>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs sm:text-sm text-left">
+                          <thead className="bg-gray-900 text-white text-xs">
+                            <tr>
+                              <th className="px-4 py-2.5 font-bold">Category</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Total</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Lose</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win %</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Lose %</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-200">
+                            {stats.causes.map((c) => (
+                              <tr key={c.name} className="hover:bg-gray-50">
+                                <td className="px-4 py-3 font-bold text-gray-900">{c.name}</td>
+                                <td className="px-4 py-3 text-right">{c.total}</td>
+                                <td className="px-4 py-3 text-right">{c.win}</td>
+                                <td className="px-4 py-3 text-right font-semibold">{c.lossCount}</td>
+                                <td className="px-4 py-3 text-right">
+                                  <span className={"px-2 py-0.5 rounded text-xs " + getWinRateBadge(c.winRate, c.total)}>
+                                    {c.winRate.toFixed(1)}%
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <span className={"px-2 py-0.5 rounded text-xs " + getLossShareBadge(c.lossShare, c.lossCount)}>
+                                    {c.lossShare.toFixed(1)}%
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                      <div className="px-5 py-3.5 border-b border-gray-200">
+                        <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                          3. バイ状況別
+                        </h3>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs sm:text-sm text-left">
+                          <thead className="bg-gray-900 text-white text-xs">
+                            <tr>
+                              <th className="px-4 py-2.5 font-bold">Category</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Total</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Lose</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win %</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Adv Drop %</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-200">
+                            {stats.economies.map((e) => (
+                              <tr key={e.name} className="hover:bg-gray-50">
+                                <td className="px-4 py-3 font-bold text-gray-900">{e.name}</td>
+                                <td className="px-4 py-3 text-right">{e.total}</td>
+                                <td className="px-4 py-3 text-right">{e.win}</td>
+                                <td className="px-4 py-3 text-right">{e.lossCount}</td>
+                                <td className="px-4 py-3 text-right">
+                                  <span className={"px-2 py-0.5 rounded text-xs " + getWinRateBadge(e.winRate, e.total)}>
+                                    {e.winRate.toFixed(1)}%
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-right text-gray-700">
+                                  {e.advantageDropRate.toFixed(1)}%
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                      <div className="px-5 py-3.5 border-b border-gray-200">
+                        <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                          4. 人数状況 ＆ フェーズ別
+                        </h3>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs sm:text-sm text-left">
+                          <thead className="bg-gray-900 text-white text-xs">
+                            <tr>
+                              <th className="px-4 py-2.5 font-bold">Category</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Total</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Lose</th>
+                              <th className="px-4 py-2.5 font-bold text-right">Win %</th>
+                              <th className="px-4 py-2.5 font-bold text-right">FullBuy Loss</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-200">
+                            {stats.conditions.map((cond) => (
+                              <tr key={cond.label} className="hover:bg-gray-50">
+                                <td className="px-4 py-3 font-bold text-gray-900">{cond.label}</td>
+                                <td className="px-4 py-3 text-right">{cond.total}</td>
+                                <td className="px-4 py-3 text-right">{cond.win}</td>
+                                <td className="px-4 py-3 text-right">{cond.lose}</td>
+                                <td className="px-4 py-3 text-right">
+                                  <span className={"px-2 py-0.5 rounded text-xs " + getWinRateBadge(cond.winRate, cond.total)}>
+                                    {cond.winRate.toFixed(1)}%
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-right">{cond.fullBuyLoss}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {(() => {
+                  const totalPages = Math.max(1, Math.ceil(logs.length / logPerPage));
+                  const safePage = Math.min(logPage, totalPages);
+                  const startIndex = (safePage - 1) * logPerPage;
+                  const paginatedLogs = logs.slice(startIndex, startIndex + logPerPage);
+
+                  return (
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                      <div className="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
+                          Recent ROUND Logs（最新順）
+                        </h2>
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-gray-600">
+                            <span>表示件数:</span>
+                            <select
+                              value={logPerPage}
+                              onChange={(e) => { setLogPerPage(Number(e.target.value)); setLogPage(1); }}
+                              className="px-2 py-1 rounded bg-[#F2F2F2] border border-gray-300 text-xs font-bold text-gray-800"
+                            >
+                              <option value={10}>10件</option>
+                              <option value={20}>20件</option>
+                              <option value={50}>50件</option>
+                              <option value={9999}>全件</option>
+                            </select>
+                          </div>
+                          <span className="text-xs font-bold text-gray-500">
+                            {logs.length === 0 ? "0件" : `${startIndex + 1}〜${Math.min(startIndex + logPerPage, logs.length)}件 / 全${logs.length}件`}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-gray-900 text-white text-[11px] uppercase tracking-wider">
+                              <th className="py-2.5 px-4 font-bold">マップ / R</th>
+                              <th className="py-2.5 px-4 font-bold">サイド</th>
+                              <th className="py-2.5 px-4 font-bold">結果</th>
+                              <th className="py-2.5 px-4 font-bold">バイ状況</th>
+                              <th className="py-2.5 px-4 font-bold">勝敗の主因</th>
+                              <th className="py-2.5 px-4 font-bold">人数状況</th>
+                              <th className="py-2.5 px-4 font-bold">フェーズ</th>
+                              <th className="py-2.5 px-4 font-bold">メモ</th>
+                              <th className="py-2.5 px-4 font-bold text-right">操作</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 text-xs">
+                            {paginatedLogs.map((log, idx) => {
+                              const realIndex = startIndex + idx;
+                              return (
+                                <tr key={realIndex} className="hover:bg-gray-50 transition">
+                                  <td className="py-2.5 px-4 font-bold text-gray-800 whitespace-nowrap">{log.match}</td>
+                                  <td className="py-2.5 px-4 font-bold text-gray-700 whitespace-nowrap">{log.side}</td>
+                                  <td className="py-2.5 px-4 whitespace-nowrap">
+                                    <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                      log.result === "Win" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
+                                    }`}>
+                                      {log.result}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-4 text-gray-600 whitespace-nowrap">{log.economy}</td>
+                                  <td className="py-2.5 px-4 font-bold text-gray-800 whitespace-nowrap">{log.cause}</td>
+                                  <td className="py-2.5 px-4 text-gray-600 whitespace-nowrap">{log.manAdvantage}</td>
+                                  <td className="py-2.5 px-4 text-gray-600 whitespace-nowrap">{log.phase}</td>
+                                  <td className="py-2.5 px-4 text-gray-600 max-w-xs truncate">{log.memo || "-"}</td>
+                                  <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteLog(realIndex)}
+                                      disabled={isSaving}
+                                      className="text-gray-400 hover:text-red-600 disabled:opacity-50 font-bold text-[11px] transition"
+                                    >
+                                      削除
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {totalPages > 1 && (
+                        <div className="px-5 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() => setLogPage(p => Math.max(1, p - 1))}
+                            disabled={safePage === 1}
+                            className="px-3 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 transition"
+                          >
+                            ← 前へ
+                          </button>
+                          <span className="text-xs font-bold text-gray-600">
+                            {safePage} / {totalPages} ページ
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setLogPage(p => Math.min(totalPages, p + 1))}
+                            disabled={safePage === totalPages}
+                            className="px-3 py-1.5 rounded bg-white border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 transition"
+                          >
+                            次へ →
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
