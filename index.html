@@ -40,28 +40,28 @@
     const MASTER = {
       side: ["Attack", "Defense"],
       result: ["Win", "Lose"],
-      economy: ["フルバイ", "フォース・半バイ", "エコ・スリフティ", "ピストル"],
+      economy: ["Full Buy", "Half Buy", "Eco", "Pistol"],
       cause: [
-        "トレード・カバー遅れ",
-        "スキル・ウルト管理",
+        "トレード・カバー",
+        "スキル・ウルト",
         "クリアリング・射線",
         "情報・ローテ判断",
-        "コール・連携ミス",
-        "ポジション・アンチ",
+        "コール・ミクロ",
+        "ポジション",
         "時間管理・判断",
         "純粋な撃ち合い"
       ],
       manAdvantage: [
-        "人数有利で崩壊",
-        "五分から崩れた",
-        "人数不利を捲った",
-        "順当"
+        "人数イーブン",
+        "人数有利",
+        "人数不利",
+        "残少"
       ],
       phase: [
-        "開幕・ドライ",
-        "ミッドラウンド",
-        "サイトイン・リテイク",
-        "ポストプラント"
+        "1stブラッド",
+        "1stデス",
+        "Ult",
+        "ラッシュ"
       ]
     };
 
@@ -70,8 +70,8 @@
         match: "Ascent R1",
         side: "Attack",
         result: "Win",
-        economy: "ピストル",
-        cause: "コール・連携ミス",
+        economy: "Pistol",
+        cause: "コール・ミクロ",
         manAdvantage: "五分から崩れた",
         phase: "サイトイン・リテイク",
         memo: "エントリー合わせ成功"
@@ -80,8 +80,8 @@
         match: "Ascent R4",
         side: "Attack",
         result: "Lose",
-        economy: "フルバイ",
-        cause: "トレード・カバー遅れ",
+        economy: "Full Buy",
+        cause: "トレード・カバー",
         manAdvantage: "人数有利で崩壊",
         phase: "ミッドラウンド",
         memo: "5v4のカバーが遅れて人数逆転"
@@ -90,7 +90,7 @@
         match: "Ascent R8",
         side: "Defense",
         result: "Lose",
-        economy: "フルバイ",
+        economy: "Full Buy",
         cause: "情報・ローテ判断",
         manAdvantage: "五分から崩れた",
         phase: "サイトイン・リテイク",
@@ -865,7 +865,7 @@
       const [match, setMatch] = useState("");
       const [side, setSide] = useState("Attack");
       const [result, setResult] = useState("Win");
-      const [economy, setEconomy] = useState("フルバイ");
+      const [economy, setEconomy] = useState("Full Buy");
       const [cause, setCause] = useState(MASTER.cause[0]);
       const [manAdvantage, setManAdvantage] = useState("順当");
       const [phase, setPhase] = useState("ミッドラウンド");
@@ -949,7 +949,7 @@
           "・サイド：" + side + " ／ 結果：" + result,
           "・バイ状況：" + economy,
           "・勝敗の主因：" + cause,
-          "・人数状況：" + manAdvantage + " ／ フェーズ：" + phase,
+          "・人数状況：" + manAdvantage + " ／ 先手：" + phase,
           "・メモ：" + (memo.trim() || "なし")
         ].join("\n");
 
@@ -1008,7 +1008,7 @@
       };
 
       const handleDownloadCSV = () => {
-        const headers = ["マップ / ラウンド", "サイド", "結果", "バイ状況", "勝敗の主因", "人数状況", "フェーズ", "メモ"];
+        const headers = ["マップ / ラウンド", "サイド", "結果", "バイ状況", "勝敗の主因", "人数状況", "先手", "メモ"];
         const rows = logs.map((l) => [l.match, l.side, l.result, l.economy, l.cause, l.manAdvantage, l.phase, l.memo]);
         const csv = [headers, ...rows]
           .map((r) => r.map((v) => '"' + String(v || "").replace(/"/g, '""') + '"').join(","))
@@ -1035,7 +1035,7 @@
           const total = subset.length;
           const win = subset.filter((l) => l.result === "Win").length;
           const lose = subset.filter((l) => l.result === "Lose").length;
-          const fullBuyLoss = subset.filter((l) => l.result === "Lose" && l.economy === "フルバイ").length;
+          const fullBuyLoss = subset.filter((l) => l.result === "Lose" && l.economy === "Full Buy").length;
           return { total, win, lose, fullBuyLoss, winRate: calcRate(win, total) };
         };
         const overall = summarizeGroup(filteredLogs);
@@ -1062,7 +1062,7 @@
 
         const conditions = [
           ...MASTER.manAdvantage.map((m) => ({ label: "人数状況：" + m, ...summarizeGroup(filteredLogs.filter((l) => l.manAdvantage === m)) })),
-          ...MASTER.phase.map((p) => ({ label: "フェーズ：" + p, ...summarizeGroup(filteredLogs.filter((l) => l.phase === p)) }))
+          ...MASTER.phase.map((p) => ({ label: "先手：" + p, ...summarizeGroup(filteredLogs.filter((l) => l.phase === p)) }))
         ];
 
         return { overall, attack, defense, causes, economies, conditions };
@@ -1148,7 +1148,7 @@
       if (showReport && activeTab === "analytics") {
         const keyLabels = {
           side: "サイド（攻/受）", result: "結果", economy: "バイ状況",
-          cause: "勝敗の主因", manAdvantage: "人数状況", phase: "フェーズ"
+          cause: "勝敗の主因", manAdvantage: "人数状況", phase: "先手"
         };
         const cond1Text = filter1Key ? `${keyLabels[filter1Key]}：${filter1Val || "すべて"}` : "指定なし";
         const cond2Text = filter2Key ? `${keyLabels[filter2Key]}：${filter2Val || "すべて"}` : "指定なし";
@@ -1157,8 +1157,8 @@
         const rWins = filteredLogs.filter((l) => l.result === "Win").length;
         const rLosses = filteredLogs.filter((l) => l.result !== "Win").length;
         const rAdvCollapse = filteredLogs.filter((l) => l.manAdvantage === "人数有利で崩壊").length;
-        const rFullBuy = filteredLogs.filter((l) => l.economy === "フルバイ").length;
-        const rFullBuyWins = filteredLogs.filter((l) => l.economy === "フルバイ" && l.result === "Win").length;
+        const rFullBuy = filteredLogs.filter((l) => l.economy === "Full Buy").length;
+        const rFullBuyWins = filteredLogs.filter((l) => l.economy === "Full Buy" && l.result === "Win").length;
 
         const rWinRate = rTotal > 0 ? ((rWins / rTotal) * 100).toFixed(1) : "0.0";
         const rAdvCollapseRate = rTotal > 0 ? ((rAdvCollapse / rTotal) * 100).toFixed(1) : "0.0";
@@ -1228,9 +1228,9 @@
                   <div className="text-[11px] font-bold text-gray-500 mt-1">該当：{rAdvCollapse} / {rTotal}R</div>
                 </div>
                 <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-                  <div className="text-[11px] font-bold text-gray-500">フルバイ勝率</div>
+                  <div className="text-[11px] font-bold text-gray-500">Full Buy勝率</div>
                   <div className="text-2xl font-black text-gray-900 mt-1">{rFullBuyWinRate}<span className="text-xs font-bold ml-0.5">%</span></div>
-                  <div className="text-[11px] font-bold text-gray-500 mt-1">フルバイ：{rFullBuyWins} / {rFullBuy}R</div>
+                  <div className="text-[11px] font-bold text-gray-500 mt-1">Full Buy：{rFullBuyWins} / {rFullBuy}R</div>
                 </div>
               </div>
 
@@ -1515,7 +1515,7 @@
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1.5">バイ状況（経済）</label>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">Buy状況</label>
                           <div className="grid grid-cols-2 gap-1.5">
                             {MASTER.economy.map((item) => (
                               <button
@@ -1533,7 +1533,7 @@
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1.5">勝敗の主因（プロセス）</label>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">勝敗の主因</label>
                           <div className="grid grid-cols-2 gap-1.5">
                             {MASTER.cause.map((item) => (
                               <button
@@ -1569,7 +1569,7 @@
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1.5">フェーズ</label>
+                          <label className="block text-xs font-bold text-gray-700 mb-1.5">先手</label>
                           <div className="grid grid-cols-2 gap-1.5">
                             {MASTER.phase.map((item) => (
                               <button
@@ -1653,7 +1653,7 @@
                               <option value="economy">バイ状況</option>
                               <option value="cause">勝敗の主因</option>
                               <option value="manAdvantage">人数状況</option>
-                              <option value="phase">フェーズ</option>
+                              <option value="phase">先手</option>
                             </select>
                             <select
                               value={filter1Val}
@@ -1681,7 +1681,7 @@
                               <option value="economy">バイ状況</option>
                               <option value="cause">勝敗の主因</option>
                               <option value="manAdvantage">人数状況</option>
-                              <option value="phase">フェーズ</option>
+                              <option value="phase">先手</option>
                             </select>
                             <select
                               value={filter2Val}
@@ -1701,7 +1701,7 @@
                       <div className="px-5 py-3.5 border-b border-gray-200">
                         <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
-                          1. 全体ラウンド戦績
+                          1. 全体
                         </h3>
                       </div>
                       <div className="overflow-x-auto">
@@ -1718,7 +1718,7 @@
                           </thead>
                           <tbody className="divide-y divide-gray-200">
                             {[
-                              { label: "全体合計", data: stats.overall, bold: true },
+                              { label: "合計", data: stats.overall, bold: true },
                               { label: "Attack", data: stats.attack, bold: false },
                               { label: "Defense", data: stats.defense, bold: false }
                             ].map((row) => (
@@ -1744,7 +1744,7 @@
                       <div className="px-5 py-3.5 border-b border-gray-200">
                         <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
-                          2. 勝敗の主因（プロセス）
+                          2. 勝敗の主因
                         </h3>
                       </div>
                       <div className="overflow-x-auto">
@@ -1787,7 +1787,7 @@
                       <div className="px-5 py-3.5 border-b border-gray-200">
                         <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
-                          3. バイ状況別
+                          3. バイ状況
                         </h3>
                       </div>
                       <div className="overflow-x-auto">
@@ -1826,7 +1826,7 @@
                       <div className="px-5 py-3.5 border-b border-gray-200">
                         <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
-                          4. 人数状況 ＆ フェーズ別
+                          4. 人数状況 ＆ 先手別
                         </h3>
                       </div>
                       <div className="overflow-x-auto">
@@ -1906,7 +1906,7 @@
                               <th className="py-2.5 px-4 font-bold">バイ状況</th>
                               <th className="py-2.5 px-4 font-bold">勝敗の主因</th>
                               <th className="py-2.5 px-4 font-bold">人数状況</th>
-                              <th className="py-2.5 px-4 font-bold">フェーズ</th>
+                              <th className="py-2.5 px-4 font-bold">先手</th>
                               <th className="py-2.5 px-4 font-bold">メモ</th>
                               <th className="py-2.5 px-4 font-bold text-right">操作</th>
                             </tr>
