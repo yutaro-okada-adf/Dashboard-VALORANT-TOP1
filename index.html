@@ -1555,7 +1555,7 @@ const handleLogin = async (e) => {
           await window.FB.login(loginEmail, passInput);
         } catch (err) {
           console.error(err);
-          setAuthError("ユーザーIDまたはパスワードが正しくありません。");
+          setAuthError("IDまたはパスワードが正しくありません。");
         } finally {
           setAuthLoading(false);
         }
@@ -1712,7 +1712,7 @@ const handleLogin = async (e) => {
                       type="text"
                       value={emailInput}
                       onChange={(e) => setEmailInput(e.target.value)}
-                      placeholder="例: tarou"
+                      placeholder="例: valotaro"
                       autoCapitalize="none"
                       autoCorrect="off"
                       className="w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 text-gray-900 text-sm focus:outline-none focus:bg-white focus:border-[#F97316] transition"
@@ -1738,7 +1738,7 @@ const handleLogin = async (e) => {
                     disabled={authLoading}
                     className="w-full py-3.5 rounded-lg bg-gray-900 hover:bg-gray-800 disabled:opacity-50 text-white font-bold text-sm tracking-wide transition flex items-center justify-center gap-2 shadow-sm"
                   >
-                    <span>{authLoading ? "認証中..." : "ログイン"}</span>
+                    <span>{authLoading ? "..." : "ログイン"}</span>
                     <span className="text-[#F97316] font-black">＋</span>
                   </button>
                 </form>
