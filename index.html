@@ -71,8 +71,13 @@
     const storage = getStorage(app);
 
     window.FB = {
-      // Auth
+// Auth & User Profile
       onAuthStateChanged: (cb) => onAuthStateChanged(auth, cb),
+      getUserProfile: async (uid) => {
+        if (!uid) return null;
+        const snap = await getDoc(doc(db, "portal_users", uid));
+        return snap.exists() ? snap.data() : null;
+      },
       login: (email, pass) => signInWithEmailAndPassword(auth, email, pass),
       logout: () => signOut(auth),
 
@@ -310,7 +315,7 @@ function compressImageToBlob(file, maxWidth = 1920, quality = 0.92) {
           await window.FB.saveTactics(next, currentUser?.uid);
         } catch (err) {
           console.error(err);
-          alert("Firebaseへの保存に失敗しました。Firestoreのルール設定や通信状況を確認してください。");
+          alert("サーバーへの保存に失敗しました。設定や通信状況を確認してください。");
         } finally {
           setIsSavingRemote(false);
         }
@@ -500,7 +505,7 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
           }
         } catch (err) {
           console.error(err);
-          alert("画像のFirebase Storageへのアップロードに失敗しました。Storageルールを確認してください。");
+          alert("画像のサーバーへのアップロードに失敗しました。Storageルールを確認してください。");
         } finally {
           setIsUploading(false);
           if (fileInputRef.current) fileInputRef.current.value = "";
@@ -541,12 +546,12 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
           try {
             const parsed = JSON.parse(reader.result);
             if (typeof parsed !== "object" || parsed === null) throw new Error("形式エラー");
-            if (!window.confirm("現在の作戦データを読み込んだJSONで上書きしてFirebaseに保存しますか？")) return;
+            if (!window.confirm("現在の作戦データを読み込んだJSONで上書きしてサーバーに保存しますか？")) return;
             await persistTactics(parsed);
             const firstTac = (parsed[selectedMap] || [])[0];
             setSelectedTacticId(firstTac?.id || "");
             setSelectedItemId("");
-            alert("作戦データをインポートし、Firebaseへ保存しました。");
+            alert("作戦データをインポートし、サーバーへ保存しました。");
           } catch {
             alert("JSONファイルの形式が正しくありません。");
           }
@@ -571,13 +576,12 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
             <div className="flex items-center gap-2">
               <span className="w-2 h-5 bg-[#F97316] rounded-sm"></span>
               <div>
-                <p className="text-xs sm:text-sm font-black text-gray-900">Tactics / 作戦共有ボード</p>
-                <p className="text-[11px] text-gray-500 font-bold">データは Firestore、画像は Firebase Storage にチーム全員でリアルタイム共有されます</p>
+                <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
               <span className="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
-                {isSavingRemote ? "保存中..." : syncStatus || "Firebase同期済"}
+                {isSavingRemote ? "保存中..." : syncStatus || "Connection"}
               </span>
               <button
                 type="button"
@@ -602,7 +606,7 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
                 JSON読込
               </button>
               <input ref={importInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
-             <div className="text-gray-500">Total Tactics: <span className="text-gray-900 font-black">{totalTacticsCount}</span>t</div>
+             <div className="text-gray-500">Total Tactics: <span className="text-gray-900 font-black">{totalTacticsCount}</span> t</div>
             </div>
           </div>
 
@@ -648,14 +652,14 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
               <div className="bg-gray-900 px-4 py-3 flex items-center justify-between">
                 <h3 className="text-xs font-black text-white capitalize flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
-                  {selectedMap} 作戦ツリー
+                  {selectedMap} -
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowAddTacticModal(true)}
                   className="px-2.5 py-1 rounded bg-[#F97316] hover:bg-orange-600 text-white text-[10px] font-black transition"
                 >
-                  ＋ 新規作戦
+                  +ADD
                 </button>
               </div>
               <div className="p-3 space-y-2 max-h-[640px] overflow-y-auto">
@@ -943,7 +947,7 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
 
                         <div className="space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label className="text-xs font-black text-gray-700">登録画像（Firebase Storage保存）</label>
+                            <label className="text-xs font-black text-gray-700">登録画像（サーバー保存）</label>
                             <div className="flex items-center gap-2">
                               <input
                                 ref={fileInputRef}
@@ -969,7 +973,7 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
                               onClick={() => fileInputRef.current && fileInputRef.current.click()}
                               className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-[#F97316] hover:bg-orange-50/20 transition"
                             >
-                              <p className="text-xs font-bold text-gray-500">クリックして画像を追加（Firebase Storageへ直接保存されます）</p>
+                              <p className="text-xs font-bold text-gray-500">クリックして画像を追加（サーバーへ直接保存されます）</p>
                             </div>
                           ) : (
 <div className="grid grid-cols-1 gap-4">
@@ -1314,8 +1318,8 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
               <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
             </div>
             <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
-              <div>Saved VODs：<span className="text-gray-900 text-sm font-black">{vods.length}</span></div>
-              <div>Comments：<span className="text-gray-900 text-sm font-black">{allComments.length}</span></div>
+              <div>Saved VODs：<span className="text-gray-900 text-sm font-black">{vods.length}</span> v</div>
+              <div>Comments：<span className="text-gray-900 text-sm font-black">{allComments.length}</span> c</div>
             </div>
           </div>
 
@@ -1477,7 +1481,7 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
       const [logs, setLogs] = useState([]);
       const [vods, setVods] = useState([]);
       const [tacticsByMap, setTacticsByMap] = useState(INITIAL_TACTICS);
-      const [syncStatus, setSyncStatus] = useState("Firebase接続中...");
+      const [syncStatus, setSyncStatus] = useState("Connecting...");
       const [isSaving, setIsSaving] = useState(false);
 
       // Analytics form state
@@ -1505,15 +1509,20 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
         return () => window.removeEventListener("fb-ready", onReady);
       }, []);
 
-      // Auth listener
+// Auth listener
       useEffect(() => {
         if (!fbReady) return;
-        const unsub = window.FB.onAuthStateChanged((user) => {
-if (user) {
+        const unsub = window.FB.onAuthStateChanged(async (user) => {
+          if (user) {
+            let profileName = "";
+            try {
+              const profile = await window.FB.getUserProfile(user.uid);
+              profileName = profile?.displayName || "";
+            } catch (_) {}
             setCurrentUser({
               uid: user.uid,
               email: user.email,
-              name: user.displayName || (user.email ? user.email.split("@")[0].toLowerCase() : "Member")
+              name: profileName || user.displayName || (user.email ? user.email.split("@")[0].toLowerCase() : "Member")
             });
           } else {
             setCurrentUser(null);
@@ -1522,12 +1531,12 @@ if (user) {
         });
         return () => unsub();
       }, [fbReady]);
-
+      
       // Realtime Firestore subscriptions when logged in
       useEffect(() => {
         if (!fbReady || !currentUser) return;
         const unsubLogs = window.FB.subscribeLogs(
-          (list) => { setLogs(list); setSyncStatus("Firebase同期済"); },
+          (list) => { setLogs(list); setSyncStatus("Connection"); },
           (err) => { console.error(err); setSyncStatus("同期エラー"); }
         );
         const unsubVods = window.FB.subscribeVods(
@@ -1683,7 +1692,7 @@ const handleLogin = async (e) => {
       if (!fbReady || !authChecked) {
         return (
           <div className="min-h-screen bg-[#F2F2F2] flex items-center justify-center">
-            <div className="text-sm font-bold text-gray-600">Firebaseへ接続中...</div>
+            <div className="text-sm font-bold text-gray-600">Connecting...</div>
           </div>
         );
       }
@@ -1861,7 +1870,7 @@ const handleLogin = async (e) => {
                     <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
                   </div>
                   <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
-                    <div>Total ROUNDS：<span className="text-gray-900 text-sm font-black">{stats.overall.total}</span> R</div>
+                    <div>Total ROUNDS：<span className="text-gray-900 text-sm font-black">{stats.overall.total}</span> r</div>
                   </div>
                 </div>
 
