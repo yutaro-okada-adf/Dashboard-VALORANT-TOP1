@@ -1509,11 +1509,11 @@
       useEffect(() => {
         if (!fbReady) return;
         const unsub = window.FB.onAuthStateChanged((user) => {
-          if (user) {
+if (user) {
             setCurrentUser({
               uid: user.uid,
               email: user.email,
-              name: user.displayName || (user.email ? user.email.split("@")[0] : "Member")
+              name: user.displayName || (user.email ? user.email.split("@")[0].toLowerCase() : "Member")
             });
           } else {
             setCurrentUser(null);
