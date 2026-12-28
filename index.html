@@ -570,19 +570,26 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
 
       const totalTacticsCount = Object.values(tacticsByMap).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0);
 
-      return (
-        <div className="space-y-5">
+return (
+        <div className="space-y-6">
           <div className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
             <div className="flex items-center gap-2">
               <span className="w-2 h-5 bg-[#F97316] rounded-sm"></span>
-              <div>
-                <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
-              </div>
+              <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+            <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
+              <div>Total Tactics: <span className="text-gray-900 text-sm font-black">{totalTacticsCount}</span> t</div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-gray-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2.5 text-xs font-bold">
               <span className="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
                 {isSavingRemote ? "保存中..." : syncStatus || "Connection"}
               </span>
+              <span className="text-gray-500 hidden sm:inline">Tactics / 作戦共有ボード</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
               <button
                 type="button"
                 onClick={handleSaveCurrentMeta}
@@ -606,7 +613,6 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
                 JSON読込
               </button>
               <input ref={importInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
-             <div className="text-gray-500">Total Tactics: <span className="text-gray-900 font-black">{totalTacticsCount}</span> t</div>
             </div>
           </div>
 
@@ -671,7 +677,7 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
                       onClick={() => setShowAddTacticModal(true)}
                       className="px-3 py-1.5 rounded-lg bg-[#F97316] hover:bg-orange-600 text-white text-xs font-black transition"
                     >
-                      ＋ 最初の作戦を追加
+                      +ADD tactics
                     </button>
                   </div>
                 ) : (
@@ -795,13 +801,13 @@ const blob = await compressImageToBlob(f, 1920, 0.92);
               {!currentTactic ? (
                 <div className="bg-white rounded-xl border border-gray-200 p-12 text-center shadow-sm">
                   <p className="text-sm font-black text-gray-800 mb-1">作戦が選択されていません</p>
-                  <p className="text-xs text-gray-500 mb-4">左のツリーから作戦を選ぶか、「＋ 新規作戦」ボタンで作戦を作成してください。</p>
+                  <p className="text-xs text-gray-500 mb-4">左から作戦を選ぶか、「+ADD」ボタンで作戦を追加してください。</p>
                   <button
                     type="button"
                     onClick={() => setShowAddTacticModal(true)}
                     className="px-4 py-2 rounded-lg bg-[#F97316] hover:bg-orange-600 text-white text-xs font-black transition"
                   >
-                    ＋ 新規作戦を作成
+                    +ADD
                   </button>
                 </div>
               ) : (
