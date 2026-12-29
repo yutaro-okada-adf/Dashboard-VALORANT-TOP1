@@ -431,7 +431,7 @@ const newTac = {
           comp: "",
           concept: newTacticConcept.trim() || "",
           updatedAt: nowStr,
-          folders: { attack: [], defense: [] }
+          folders: { attack: [], defense: [], remark: [] }
         };
         const nextList = [newTac, ...mapTactics];
         const next = { ...tacticsByMap, [selectedMap]: nextList };
@@ -451,9 +451,10 @@ const newTac = {
         if (!target) return;
         if (!window.confirm(`作戦「${target.title}」と中の攻め/守りデータをすべて削除しますか？`)) return;
         // Also delete images from Storage
-        const allImgs = [
+const allImgs = [
           ...(target.folders?.attack || []).flatMap((i) => i.images || []),
-          ...(target.folders?.defense || []).flatMap((i) => i.images || [])
+          ...(target.folders?.defense || []).flatMap((i) => i.images || []),
+          ...(target.folders?.remark || []).flatMap((i) => i.images || [])
         ];
         for (const img of allImgs) {
           if (img.storagePath) {
@@ -645,7 +646,8 @@ const countFolderItems = (tacticsList) =>
           (sum, tac) =>
             sum +
             (tac.folders?.attack?.length || 0) +
-            (tac.folders?.defense?.length || 0),
+            (tac.folders?.defense?.length || 0) +
+            (tac.folders?.remark?.length || 0),
           0
         );
 
@@ -768,8 +770,9 @@ return (
                   mapTactics.map((tac) => {
                     const isTacExpanded = Boolean(expandedTactics[tac.id]);
                     const isTacSelected = selectedTacticId === tac.id;
-                    const atkItems = tac.folders?.attack || [];
+const atkItems = tac.folders?.attack || [];
                     const defItems = tac.folders?.defense || [];
+                    const remItems = tac.folders?.remark || [];
 
                     return (
                       <div key={tac.id} className={`rounded-lg border transition ${isTacSelected ? "border-[#F97316]/60 bg-orange-50/30" : "border-gray-200 bg-gray-50/40"}`}>
@@ -798,8 +801,9 @@ return (
                         {isTacExpanded && (
                           <div className="pl-4 pr-2 pb-2 space-y-1.5 border-t border-gray-200/70 pt-1.5">
                             {[
-                              { key: "attack", label: "Attack（攻）", items: atkItems, badgeColor: "text-red-600 bg-red-50 border-red-200" },
-                              { key: "defense", label: "Defense（守）", items: defItems, badgeColor: "text-blue-600 bg-blue-50 border-blue-200" }
+                              { key: "attack", label: "Attack (攻)", items: atkItems, badgeColor: "text-red-600 bg-red-50 border-red-200" },
+                              { key: "defense", label: "Defense (守)", items: defItems, badgeColor: "text-blue-600 bg-blue-50 border-blue-200" },
+                              { key: "remark", label: "Remark", items: remItems, badgeColor: "text-amber-700 bg-amber-50 border-amber-200" }
                             ].map((folder) => {
                               const fKey = `${tac.id}_${folder.key}`;
                               const isFExpanded = Boolean(expandedFolders[fKey]);
@@ -1064,7 +1068,7 @@ return (
 
                   <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                     <div className="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 bg-gray-50">
-                      <div className="flex items-center gap-2">
+<div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => { setSelectedSide("attack"); setSelectedItemId(""); }}
@@ -1072,7 +1076,7 @@ return (
                             selectedSide === "attack" ? "bg-red-600 text-white" : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
                           }`}
                         >
-                          Attack（攻） / {(currentTactic.folders?.attack || []).length}
+                          Attack (攻) / {(currentTactic.folders?.attack || []).length}
                         </button>
                         <button
                           type="button"
@@ -1081,7 +1085,16 @@ return (
                             selectedSide === "defense" ? "bg-blue-600 text-white" : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
                           }`}
                         >
-                          Defense（守） / {(currentTactic.folders?.defense || []).length}
+                          Defense (守) / {(currentTactic.folders?.defense || []).length}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setSelectedSide("remark"); setSelectedItemId(""); }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-black transition ${
+                            selectedSide === "remark" ? "bg-gray-900 text-white" : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
+                          }`}
+                        >
+                          Remark / {(currentTactic.folders?.remark || []).length}
                         </button>
                       </div>
                       <button
@@ -1096,8 +1109,8 @@ return (
                     {!currentItem ? (
                       <div className="p-5">
                         {currentFolderItems.length === 0 ? (
-                          <p className="text-xs text-gray-400 font-bold text-center py-8">
-                            「{selectedSide === "attack" ? "攻め" : "守り"}」まだ項目がありません。「+ADD」から登録できます。
+<p className="text-xs text-gray-400 font-bold text-center py-8">
+                            「{selectedSide === "attack" ? "Attack (攻)" : selectedSide === "defense" ? "Defense (守)" : "Remark"}」フォルダにまだ項目がありません。「+ADD」から登録できます。
                           </p>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1316,7 +1329,7 @@ return (
                 <div className="bg-gray-900 px-5 py-3.5 flex items-center justify-between">
                   <h3 className="text-sm font-black text-white">
                     <span className="text-[#F97316] mr-1.5">＋</span>
-                    {selectedSide === "attack" ? "Attack（攻）" : "Defense（守）"} に項目追加
+   {selectedSide === "attack" ? "Attack (攻)" : selectedSide === "defense" ? "Defense (守)" : "Remark"} に項目追加
                   </h3>
                   <button type="button" onClick={() => setShowAddItemModal(false)} className="text-gray-400 hover:text-white font-bold text-sm">✕</button>
                 </div>
