@@ -750,20 +750,6 @@ return (
               >
                 変更を保存
               </button>
-              <button
-                type="button"
-                onClick={handleExportJSON}
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 transition"
-              >
-                JSON保存
-              </button>
-              <button
-                type="button"
-                onClick={() => importInputRef.current && importInputRef.current.click()}
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 transition"
-              >
-                JSON読込
-              </button>
               <input ref={importInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
             </div>
           </div>
@@ -1665,23 +1651,13 @@ const DEFAULT_TEAM_SCHEDULE = [
 
       return (
         <div className="space-y-6">
-          <div className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+<div className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
             <div className="flex items-center gap-2">
               <span className="w-2 h-5 bg-[#F97316] rounded-sm"></span>
-              <p className="text-xs sm:text-sm font-bold text-gray-800">My Team / 日程・マップ習熟度・コール共有</p>
+              <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
             </div>
-            <div className="flex items-center gap-3 text-xs font-bold">
-              <span className="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
-                {isSavingHub ? "保存中..." : syncStatus || "Connection"}
-              </span>
-              <button
-                type="button"
-                disabled={isSavingHub}
-                onClick={() => persistHub(schedule, mapScores, callouts)}
-                className="px-3.5 py-1.5 rounded-lg bg-gray-900 hover:bg-[#F97316] disabled:opacity-50 text-white transition"
-              >
-                変更を保存
-              </button>
+            <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
+              <div>Avg Mastery：<span className="text-gray-900 text-sm font-black">{avgMastery}</span> pts</div>
             </div>
           </div>
 
