@@ -2592,10 +2592,10 @@ const handleLogin = async (e) => {
 
                 <nav className="flex items-end gap-1">
 {[
+                    { key: "myteam", label: "My Team" },
                     { key: "analytics", label: "Analytics" },
                     { key: "vod", label: "VOD Review" },
-                    { key: "tactics", label: "Tactics" },
-                    { key: "myteam", label: "My Team" }
+                    { key: "tactics", label: "Tactics" }
                   ].map((tab) => (
                     <button
                       key={tab.key}
