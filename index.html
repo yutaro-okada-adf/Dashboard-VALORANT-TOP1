@@ -967,15 +967,25 @@ return (
                                         }`}
                                         title={agent ? `${agent.label}（クリックで変更）` : `枠${idx + 1}（クリックで選択）`}
                                       >
-                                        {agentId ? (
-                                          <img
-                                            src={`./agents/${agentId}.png`}
-                                            alt={agent ? agent.label : agentId}
-                                            className="w-full h-full object-cover"
-                                            onError={(e) => {
-                                              e.currentTarget.style.display = "none";
-                                            }}
-                                          />
+{agentId ? (
+                                          <>
+                                            <img
+                                              src={`./agents/${encodeURIComponent(agentId)}.png`}
+                                              alt={agent ? agent.label : agentId}
+                                              loading="eager"
+                                              decoding="async"
+                                              className="w-full h-full object-cover"
+                                              onError={(e) => {
+                                                e.currentTarget.dataset.failed = "1";
+                                                e.currentTarget.classList.add("hidden");
+                                                const fallback = e.currentTarget.nextElementSibling;
+                                                if (fallback) fallback.classList.remove("hidden");
+                                              }}
+                                            />
+                                            <span className="hidden px-1 text-[10px] font-black text-white text-center break-all">
+                                              {agent ? agent.label : agentId}
+                                            </span>
+                                          </>
                                         ) : (
                                           <span className="text-xl font-black text-gray-400 group-hover:text-[#F97316]">＋</span>
                                         )}
