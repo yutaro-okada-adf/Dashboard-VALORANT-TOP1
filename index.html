@@ -274,10 +274,21 @@ function compressImageToBlob(file, maxWidth = 1920, quality = 0.92) {
     }
 
     function TacticsTab({ currentUser, tacticsByMap, setTacticsByMap, syncStatus }) {
-      const [selectedMap, setSelectedMap] = useState("ascent");
-      const [selectedTacticId, setSelectedTacticId] = useState("");
-      const [selectedSide, setSelectedSide] = useState("attack");
-      const [selectedItemId, setSelectedItemId] = useState("");
+const TACTICS_NAV_KEY = "addform_valo_tactics_nav_v1";
+
+      const loadSavedNav = () => {
+        try {
+          return JSON.parse(localStorage.getItem(TACTICS_NAV_KEY) || "null") || {};
+        } catch {
+          return {};
+        }
+      };
+
+      const savedNav = loadSavedNav();
+      const [selectedMap, setSelectedMap] = useState(savedNav.selectedMap || "");
+      const [selectedTacticId, setSelectedTacticId] = useState(savedNav.selectedTacticId || "");
+      const [selectedSide, setSelectedSide] = useState(savedNav.selectedSide || "attack");
+      const [selectedItemId, setSelectedItemId] = useState(savedNav.selectedItemId || "");
       const [expandedTactics, setExpandedTactics] = useState({});
       const [expandedFolders, setExpandedFolders] = useState({});
 
@@ -297,16 +308,14 @@ function compressImageToBlob(file, maxWidth = 1920, quality = 0.92) {
       const fileInputRef = useRef(null);
       const importInputRef = useRef(null);
 
-      // Select first tactic when map data arrives initially
-      useEffect(() => {
-        const list = tacticsByMap[selectedMap] || [];
-        if (list.length > 0 && !selectedTacticId) {
-          const firstId = list[0].id;
-          setSelectedTacticId(firstId);
-          setExpandedTactics((prev) => ({ ...prev, [firstId]: true }));
-          setExpandedFolders((prev) => ({ ...prev, [`${firstId}_attack`]: true }));
-        }
-      }, [tacticsByMap, selectedMap, selectedTacticId]);
+useEffect(() => {
+        try {
+          localStorage.setItem(
+            TACTICS_NAV_KEY,
+            JSON.stringify({ selectedMap, selectedTacticId, selectedSide, selectedItemId })
+          );
+        } catch (_) {}
+      }, [selectedMap, selectedTacticId, selectedSide, selectedItemId]);
 
       const persistTactics = async (next) => {
         setTacticsByMap(next);
@@ -810,7 +819,12 @@ return (
 
             {/* Detail */}
             <div className="lg:col-span-7 space-y-5">
-              {!currentTactic ? (
+{!selectedMap ? (
+                <div className="bg-white rounded-xl border border-gray-200 p-12 text-center shadow-sm">
+                  <p className="text-sm font-black text-gray-800 mb-1">マップを選択してください</p>
+                  <p className="text-xs text-gray-500">左の「Maps」一覧から対象マップを選ぶと、作戦一覧と詳細が開きます。</p>
+                </div>
+              ) : !currentTactic ? (
                 <div className="bg-white rounded-xl border border-gray-200 p-12 text-center shadow-sm">
                   <p className="text-sm font-black text-gray-800 mb-1">作戦が選択されていません</p>
                   <p className="text-xs text-gray-500 mb-4">左から作戦を選ぶか、「+ADD」ボタンで作戦を追加してください。</p>
@@ -827,13 +841,13 @@ return (
                   <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
 <div className="bg-gray-900 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <input
+<input
                           type="text"
                           value={currentTactic.title}
                           onChange={(e) => handleUpdateTacticMeta("title", e.target.value)}
                           onBlur={handleSaveCurrentMeta}
                           placeholder="作戦名を入力"
-                          className="px-2.5 py-1 rounded bg-[#F97316] text-white text-sm font-black placeholder-orange-100 focus:outline-none focus:ring-2 focus:ring-white/70 w-full max-w-xs"
+                          className="px-2.5 py-1 rounded bg-gray-900 text-white text-sm font-black placeholder-gray-400 border border-gray-700 focus:outline-none focus:border-[#F97316] w-full max-w-xs"
                         />
                       </div>
                       <span className="text-[11px] font-bold text-gray-400">更新: {currentTactic.updatedAt || "-"}</span>
@@ -1027,8 +1041,8 @@ return (
                                     <span className="px-2 py-0.5 rounded bg-gray-900 text-white text-[10px] font-black shrink-0">
                                       画像{idx + 1}
                                     </span>
-                                    <input
-                                      type="text"
+<textarea
+                                      rows={2}
                                       value={img.caption || ""}
                                       onChange={(e) => {
                                         const nextImgs = currentItem.images.map((x) =>
@@ -1037,8 +1051,8 @@ return (
                                         handleUpdateItem("images", nextImgs);
                                       }}
                                       onBlur={handleSaveCurrentMeta}
-                                      placeholder="この画像の説明・コメントを入力..."
-                                      className="flex-1 px-2.5 py-1 rounded bg-white border border-gray-300 text-xs text-gray-900 focus:outline-none focus:border-[#F97316]"
+                                      placeholder="この画像の説明・コメントを入力（改行・右下ドラッグで高さ調整可）..."
+                                      className="flex-1 px-2.5 py-1.5 rounded bg-white border border-gray-300 text-xs text-gray-900 leading-relaxed focus:outline-none focus:border-[#F97316] resize-y"
                                     />
                                   </div>
                                   <div className="bg-gray-100 cursor-zoom-in overflow-hidden flex items-center justify-center" onClick={() => setLightboxImg(img)}>
@@ -1533,7 +1547,21 @@ return (
       const [fbReady, setFbReady] = useState(Boolean(window.FB));
       const [authChecked, setAuthChecked] = useState(false);
       const [currentUser, setCurrentUser] = useState(null);
-      const [activeTab, setActiveTab] = useState("analytics");
+const ACTIVE_TAB_KEY = "addform_valo_active_tab_v1";
+      const [activeTab, setActiveTab] = useState(() => {
+        try {
+          const saved = localStorage.getItem(ACTIVE_TAB_KEY);
+          return ["analytics", "vod", "tactics"].includes(saved) ? saved : "analytics";
+        } catch {
+          return "analytics";
+        }
+      });
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(ACTIVE_TAB_KEY, activeTab);
+        } catch (_) {}
+      }, [activeTab]);
 
       const [emailInput, setEmailInput] = useState("");
       const [passInput, setPassInput] = useState("");
