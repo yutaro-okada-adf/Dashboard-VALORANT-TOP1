@@ -356,9 +356,8 @@ const TACTICS_NAV_KEY = "addform_valo_tactics_nav_v1";
       const [expandedTactics, setExpandedTactics] = useState({});
       const [expandedFolders, setExpandedFolders] = useState({});
 
-      const [showAddTacticModal, setShowAddTacticModal] = useState(false);
+const [showAddTacticModal, setShowAddTacticModal] = useState(false);
       const [newTacticTitle, setNewTacticTitle] = useState("");
-      const [newTacticComp, setNewTacticComp] = useState("");
       const [newTacticConcept, setNewTacticConcept] = useState("");
 
       const [showAddItemModal, setShowAddItemModal] = useState(false);
@@ -426,10 +425,10 @@ useEffect(() => {
         e.preventDefault();
         if (!newTacticTitle.trim()) return alert("作戦名を入力してください。");
         const nowStr = new Date().toLocaleDateString("ja-JP");
-        const newTac = {
+const newTac = {
           id: "tac_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
           title: newTacticTitle.trim(),
-          comp: newTacticComp.trim() || "未設定",
+          comp: "",
           concept: newTacticConcept.trim() || "",
           updatedAt: nowStr,
           folders: { attack: [], defense: [] }
@@ -442,7 +441,6 @@ useEffect(() => {
         setExpandedTactics((prev) => ({ ...prev, [newTac.id]: true }));
         setExpandedFolders((prev) => ({ ...prev, [`${newTac.id}_attack`]: true }));
         setNewTacticTitle("");
-        setNewTacticComp("");
         setNewTacticConcept("");
         setShowAddTacticModal(false);
         await persistTactics(next);
@@ -664,7 +662,7 @@ return (
               <p className="text-xs sm:text-sm font-bold text-gray-800">#ゲームの熱狂を、一生モノの『強さ』に変える。</p>
             </div>
             <div className="flex items-center gap-4 text-xs font-bold text-gray-500">
-<div>Total Tactics: <span className="text-gray-900 text-sm font-black">{totalTacticsCount}</span></div> 
+<div>Total Tactics: <span className="text-gray-900 text-sm font-black">{totalTacticsCount}</span> t</div> 
             </div>
           </div>
 
@@ -800,8 +798,8 @@ return (
                         {isTacExpanded && (
                           <div className="pl-4 pr-2 pb-2 space-y-1.5 border-t border-gray-200/70 pt-1.5">
                             {[
-                              { key: "attack", label: "攻め (Attack)", items: atkItems, badgeColor: "text-red-600 bg-red-50 border-red-200" },
-                              { key: "defense", label: "守り (Defense)", items: defItems, badgeColor: "text-blue-600 bg-blue-50 border-blue-200" }
+                              { key: "attack", label: "Attack（攻）", items: atkItems, badgeColor: "text-red-600 bg-red-50 border-red-200" },
+                              { key: "defense", label: "Defense（守）", items: defItems, badgeColor: "text-blue-600 bg-blue-50 border-blue-200" }
                             ].map((folder) => {
                               const fKey = `${tac.id}_${folder.key}`;
                               const isFExpanded = Boolean(expandedFolders[fKey]);
@@ -920,7 +918,7 @@ return (
                     <div className="p-5 grid grid-cols-1 gap-4">
  <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                          <label className="block text-[11px] font-black text-gray-500">キャラ構成（5枠）</label>
+                          <label className="block text-[11px] font-black text-gray-500">キャラ構成</label>
                           {pickerSlotIndex !== null && (
                             <button
                               type="button"
@@ -1009,7 +1007,7 @@ return (
                                       onClick={() => updateSlot(pickerSlotIndex, "")}
                                       className="text-red-600 hover:underline"
                                     >
-                                      この枠を空にする
+                                      削除
                                     </button>
                                   </div>
                                   <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-52 overflow-y-auto">
@@ -1064,7 +1062,7 @@ return (
                             selectedSide === "attack" ? "bg-red-600 text-white" : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
                           }`}
                         >
-                          攻め (Attack) / {(currentTactic.folders?.attack || []).length}
+                          Attack（攻） / {(currentTactic.folders?.attack || []).length}
                         </button>
                         <button
                           type="button"
@@ -1073,7 +1071,7 @@ return (
                             selectedSide === "defense" ? "bg-blue-600 text-white" : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
                           }`}
                         >
-                          守り (Defense) / {(currentTactic.folders?.defense || []).length}
+                          Defense（守） / {(currentTactic.folders?.defense || []).length}
                         </button>
                       </div>
                       <button
@@ -1081,7 +1079,7 @@ return (
                         onClick={() => setShowAddItemModal(true)}
                         className="px-3 py-1.5 rounded-lg bg-[#F97316] hover:bg-orange-600 text-white text-xs font-black transition"
                       >
-                        ＋ セットアップ / スキル追加
+                        +ADD
                       </button>
                     </div>
 
@@ -1089,7 +1087,7 @@ return (
                       <div className="p-5">
                         {currentFolderItems.length === 0 ? (
                           <p className="text-xs text-gray-400 font-bold text-center py-8">
-                            「{selectedSide === "attack" ? "攻め" : "守り"}」フォルダにまだ項目がありません。「＋ セットアップ / スキル追加」から登録できます。
+                            「{selectedSide === "attack" ? "攻め" : "守り"}」まだ項目がありません。「+ADD」から登録できます。
                           </p>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1282,16 +1280,7 @@ return (
                       required
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">キャラ構成</label>
-                    <input
-                      type="text"
-                      value={newTacticComp}
-                      onChange={(e) => setNewTacticComp(e.target.value)}
-                      placeholder="例: ジェット / オーメン / ソーヴァ / キルジョイ / ケイオー"
-                      className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-sm focus:outline-none focus:bg-white focus:border-[#F97316]"
-                    />
-                  </div>
+
                   <div>
                     <label className="block text-xs font-bold text-gray-700 mb-1">コンセプト</label>
                     <textarea
@@ -1317,7 +1306,7 @@ return (
                 <div className="bg-gray-900 px-5 py-3.5 flex items-center justify-between">
                   <h3 className="text-sm font-black text-white">
                     <span className="text-[#F97316] mr-1.5">＋</span>
-                    {selectedSide === "attack" ? "攻め (Attack)" : "守り (Defense)"} に項目追加
+                    {selectedSide === "attack" ? "Attack（攻）" : "Defense（守）"} に項目追加
                   </h3>
                   <button type="button" onClick={() => setShowAddItemModal(false)} className="text-gray-400 hover:text-white font-bold text-sm">✕</button>
                 </div>
