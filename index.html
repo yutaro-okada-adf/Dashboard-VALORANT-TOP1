@@ -154,7 +154,71 @@
       "abyss", "corrode", "sunset"
     ];
 
-    const TACTIC_CATEGORIES = ["セットアップ", "ミクロ", "スキル", "その他"];
+const TACTIC_CATEGORIES = ["セットアップ", "ミクロ", "スキル", "その他"];
+
+const VALORANT_AGENTS = [
+      { id: "astra", label: "アストラ" },
+      { id: "breach", label: "ブリーチ" },
+      { id: "brimstone", label: "ブリムストーン" },
+      { id: "chamber", label: "チェンバー" },
+      { id: "clove", label: "クローヴ" },
+      { id: "cypher", label: "サイファー" },
+      { id: "deadlock", label: "デッドロック" },
+      { id: "fade", label: "フェイド" },
+      { id: "gekko", label: "ゲッコー" },
+      { id: "harbor", label: "ハーバー" },
+      { id: "hush", label: "ハッシュ" },
+      { id: "iso", label: "アイソ" },
+      { id: "jett", label: "ジェット" },
+      { id: "kayo", label: "KAY/O" },
+      { id: "killjoy", label: "キルジョイ" },
+      { id: "miks", label: "ミクス" },
+      { id: "neon", label: "ネオン" },
+      { id: "omen", label: "オーメン" },
+      { id: "phoenix", label: "フェニックス" },
+      { id: "raze", label: "レイズ" },
+      { id: "reyna", label: "レイナ" },
+      { id: "sage", label: "セージ" },
+      { id: "skye", label: "スカイ" },
+      { id: "sova", label: "ソーヴァ" },
+      { id: "tejo", label: "テホ" },
+      { id: "veto", label: "ヴェト" },
+      { id: "viper", label: "ヴァイパー" },
+      { id: "vyse", label: "ヴァイス" },
+      { id: "waylay", label: "ウェイレイ" },
+      { id: "yoru", label: "ヨル" }
+    ];
+
+    function parseCompToSlots(comp) {
+      const slots = ["", "", "", "", ""];
+      if (Array.isArray(comp)) {
+        for (let i = 0; i < 5; i++) slots[i] = String(comp[i] || "");
+        return slots;
+      }
+      const parts = String(comp || "")
+        .split(/[\/／,、]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (let i = 0; i < Math.min(5, parts.length); i++) {
+        const raw = parts[i].toLowerCase();
+        const found = VALORANT_AGENTS.find(
+          (a) => a.id === raw || a.label.toLowerCase() === raw
+        );
+        slots[i] = found ? found.id : parts[i];
+      }
+      return slots;
+    }
+
+    function formatSlotsToComp(slots) {
+      return (slots || [])
+        .map((id) => {
+          if (!id) return "";
+          const found = VALORANT_AGENTS.find((a) => a.id === id);
+          return found ? found.label : id;
+        })
+        .filter(Boolean)
+        .join(" / ");
+    }
 
     const MASTER = {
       side: ["Attack", "Defense"],
@@ -302,7 +366,8 @@ const TACTICS_NAV_KEY = "addform_valo_tactics_nav_v1";
       const [newItemTitle, setNewItemTitle] = useState("");
       const [newItemMemo, setNewItemMemo] = useState("");
 
-      const [lightboxImg, setLightboxImg] = useState(null);
+const [lightboxImg, setLightboxImg] = useState(null);
+      const [pickerSlotIndex, setPickerSlotIndex] = useState(null);
       const [isUploading, setIsUploading] = useState(false);
       const [isSavingRemote, setIsSavingRemote] = useState(false);
       const fileInputRef = useRef(null);
@@ -853,16 +918,127 @@ return (
                       <span className="text-[11px] font-bold text-gray-400">更新: {currentTactic.updatedAt || "-"}</span>
                     </div>
                     <div className="p-5 grid grid-cols-1 gap-4">
-                      <div>
-                        <label className="block text-[11px] font-black text-gray-500 mb-1">キャラ構成</label>
-                        <input
-                          type="text"
-                          value={currentTactic.comp}
-                          onChange={(e) => handleUpdateTacticMeta("comp", e.target.value)}
-                          onBlur={handleSaveCurrentMeta}
-                          placeholder="例: ジェット / オーメン / ソーヴァ / キルジョイ / ケイオー"
-                          className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-300 text-xs sm:text-sm font-bold text-gray-900 focus:outline-none focus:bg-white focus:border-[#F97316]"
-                        />
+ <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-[11px] font-black text-gray-500">キャラ構成（5枠）</label>
+                          {pickerSlotIndex !== null && (
+                            <button
+                              type="button"
+                              onClick={() => setPickerSlotIndex(null)}
+                              className="text-[11px] font-bold text-gray-500 hover:text-gray-900"
+                            >
+                              閉じる ✕
+                            </button>
+                          )}
+                        </div>
+
+                        {(() => {
+                          const slots = parseCompToSlots(currentTactic.comp);
+                          const updateSlot = async (idx, agentId) => {
+                            const nextSlots = [...slots];
+                            nextSlots[idx] = agentId;
+                            const nextComp = formatSlotsToComp(nextSlots);
+                            const nextList = mapTactics.map((t) =>
+                              t.id === currentTactic.id
+                                ? { ...t, comp: nextComp, updatedAt: new Date().toLocaleDateString("ja-JP") }
+                                : t
+                            );
+                            const nextMap = { ...tacticsByMap, [selectedMap]: nextList };
+                            setTacticsByMap(nextMap);
+                            setPickerSlotIndex(null);
+                            await persistTactics(nextMap);
+                          };
+
+                          return (
+                            <>
+                              <div className="grid grid-cols-5 gap-2 max-w-md">
+                                {slots.map((agentId, idx) => {
+                                  const agent = VALORANT_AGENTS.find((a) => a.id === agentId);
+                                  const isPicking = pickerSlotIndex === idx;
+                                  return (
+                                    <div key={idx} className="relative group">
+                                      <button
+                                        type="button"
+                                        onClick={() => setPickerSlotIndex(isPicking ? null : idx)}
+                                        className={`w-full aspect-square rounded-xl border-2 flex flex-col items-center justify-center overflow-hidden transition ${
+                                          isPicking
+                                            ? "border-[#F97316] bg-orange-50"
+                                            : agent
+                                            ? "border-gray-900 bg-gray-900"
+                                            : "border-dashed border-gray-300 bg-gray-50 hover:border-[#F97316] hover:bg-orange-50/40"
+                                        }`}
+                                        title={agent ? `${agent.label}（クリックで変更）` : `枠${idx + 1}（クリックで選択）`}
+                                      >
+                                        {agentId ? (
+                                          <img
+                                            src={`./agents/${agentId}.png`}
+                                            alt={agent ? agent.label : agentId}
+                                            className="w-full h-full object-cover"
+                                            onError={(e) => {
+                                              e.currentTarget.style.display = "none";
+                                            }}
+                                          />
+                                        ) : (
+                                          <span className="text-xl font-black text-gray-400 group-hover:text-[#F97316]">＋</span>
+                                        )}
+                                      </button>
+                                      {agentId && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            updateSlot(idx, "");
+                                          }}
+                                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-900 text-white text-[10px] font-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                                          title="解除"
+                                        >
+                                          ✕
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {pickerSlotIndex !== null && (
+                                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 space-y-2">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-gray-600">
+                                    <span>枠 {pickerSlotIndex + 1} のエージェントを選択</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateSlot(pickerSlotIndex, "")}
+                                      className="text-red-600 hover:underline"
+                                    >
+                                      この枠を空にする
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-52 overflow-y-auto">
+                                    {VALORANT_AGENTS.map((ag) => (
+                                      <button
+                                        key={ag.id}
+                                        type="button"
+                                        onClick={() => updateSlot(pickerSlotIndex, ag.id)}
+                                        className="p-1.5 rounded-lg bg-white border border-gray-200 hover:border-[#F97316] flex flex-col items-center gap-1 transition"
+                                      >
+                                        <img
+                                          src={`./agents/${ag.id}.png`}
+                                          alt={ag.label}
+                                          className="w-10 h-10 rounded object-cover bg-gray-900"
+                                          onError={(e) => {
+                                            e.currentTarget.className = "hidden";
+                                          }}
+                                        />
+                                        <span className="text-[10px] font-bold text-gray-800 truncate w-full text-center">
+                                          {ag.label}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                       <div>
                         <label className="block text-[11px] font-black text-gray-500 mb-1">コンセプト</label>
