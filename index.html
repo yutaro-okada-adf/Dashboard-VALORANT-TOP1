@@ -367,6 +367,60 @@ const [showAddTacticModal, setShowAddTacticModal] = useState(false);
 
 const [lightboxImg, setLightboxImg] = useState(null);
       const [pickerSlotIndex, setPickerSlotIndex] = useState(null);
+      const [dragPayload, setDragPayload] = useState(null); // { type: 'tactic', tacticId } | { type: 'item', tacticId, side, itemId }
+      const [dragOverKey, setDragOverKey] = useState("");
+
+      const moveTacticOrder = async (sourceTacticId, targetTacticId) => {
+        if (!sourceTacticId || !targetTacticId || sourceTacticId === targetTacticId) return;
+        const fromIdx = mapTactics.findIndex((t) => t.id === sourceTacticId);
+        const toIdx = mapTactics.findIndex((t) => t.id === targetTacticId);
+        if (fromIdx === -1 || toIdx === -1) return;
+        const nextList = [...mapTactics];
+        const [moved] = nextList.splice(fromIdx, 1);
+        nextList.splice(toIdx, 0, moved);
+        await persistTactics({ ...tacticsByMap, [selectedMap]: nextList });
+      };
+
+      const moveItemAcrossFolders = async (payload, targetTacticId, targetSide, targetItemId = null) => {
+        if (!payload || payload.type !== "item") return;
+        const { tacticId: fromTacId, side: fromSide, itemId } = payload;
+        if (fromTacId === targetTacticId && fromSide === targetSide && itemId === targetItemId) return;
+
+        let movingItem = null;
+        const removedList = mapTactics.map((t) => {
+          if (t.id !== fromTacId) return t;
+          const srcItems = [...(t.folders?.[fromSide] || [])];
+          const idx = srcItems.findIndex((i) => i.id === itemId);
+          if (idx === -1) return t;
+          [movingItem] = srcItems.splice(idx, 1);
+          return {
+            ...t,
+            updatedAt: new Date().toLocaleDateString("ja-JP"),
+            folders: { ...t.folders, [fromSide]: srcItems }
+          };
+        });
+        if (!movingItem) return;
+
+        const insertedList = removedList.map((t) => {
+          if (t.id !== targetTacticId) return t;
+          const dstItems = [...(t.folders?.[targetSide] || [])];
+          const insertIdx = targetItemId ? dstItems.findIndex((i) => i.id === targetItemId) : -1;
+          if (insertIdx >= 0) dstItems.splice(insertIdx, 0, movingItem);
+          else dstItems.push(movingItem);
+          return {
+            ...t,
+            updatedAt: new Date().toLocaleDateString("ja-JP"),
+            folders: { ...t.folders, [targetSide]: dstItems }
+          };
+        });
+
+        setSelectedTacticId(targetTacticId);
+        setSelectedSide(targetSide);
+        setSelectedItemId(movingItem.id);
+        setExpandedTactics((prev) => ({ ...prev, [targetTacticId]: true }));
+        setExpandedFolders((prev) => ({ ...prev, [`${targetTacticId}_${targetSide}`]: true }));
+        await persistTactics({ ...tacticsByMap, [selectedMap]: insertedList });
+      };
       const [isUploading, setIsUploading] = useState(false);
       const [isSavingRemote, setIsSavingRemote] = useState(false);
       const fileInputRef = useRef(null);
@@ -775,8 +829,36 @@ const atkItems = tac.folders?.attack || [];
                     const remItems = tac.folders?.remark || [];
 
                     return (
-                      <div key={tac.id} className={`rounded-lg border transition ${isTacSelected ? "border-[#F97316]/60 bg-orange-50/30" : "border-gray-200 bg-gray-50/40"}`}>
-                        <div className="flex items-center justify-between px-2.5 py-2 gap-1">
+<div
+                        key={tac.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          setDragPayload({ type: "tactic", tacticId: tac.id });
+                        }}
+                        onDragOver={(e) => {
+                          if (dragPayload?.type !== "tactic") return;
+                          e.preventDefault();
+                          setDragOverKey(`tac_${tac.id}`);
+                        }}
+                        onDrop={async (e) => {
+                          e.preventDefault();
+                          setDragOverKey("");
+                          if (dragPayload?.type === "tactic") {
+                            await moveTacticOrder(dragPayload.tacticId, tac.id);
+                          }
+                          setDragPayload(null);
+                        }}
+                        onDragEnd={() => { setDragPayload(null); setDragOverKey(""); }}
+                        className={`rounded-lg border transition ${
+                          dragOverKey === `tac_${tac.id}`
+                            ? "border-[#F97316] ring-2 ring-[#F97316]/30"
+                            : isTacSelected
+                            ? "border-[#F97316]/60 bg-orange-50/30"
+                            : "border-gray-200 bg-gray-50/40"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between px-2.5 py-2 gap-1 cursor-grab active:cursor-grabbing">
                           <button
                             type="button"
                             onClick={() => {
@@ -811,7 +893,28 @@ const atkItems = tac.folders?.attack || [];
 
                               return (
                                 <div key={folder.key} className="space-y-1">
-                                  <div className={`flex items-center justify-between rounded px-2 py-1.5 ${isFSelected ? "bg-white border border-gray-300 shadow-sm" : "hover:bg-white/70"}`}>
+<div
+                                    onDragOver={(e) => {
+                                      if (dragPayload?.type !== "item") return;
+                                      e.preventDefault();
+                                      setDragOverKey(`fld_${tac.id}_${folder.key}`);
+                                    }}
+                                    onDrop={async (e) => {
+                                      e.preventDefault();
+                                      setDragOverKey("");
+                                      if (dragPayload?.type === "item") {
+                                        await moveItemAcrossFolders(dragPayload, tac.id, folder.key, null);
+                                      }
+                                      setDragPayload(null);
+                                    }}
+                                    className={`flex items-center justify-between rounded px-2 py-1.5 ${
+                                      dragOverKey === `fld_${tac.id}_${folder.key}`
+                                        ? "ring-2 ring-[#F97316] bg-orange-50"
+                                        : isFSelected
+                                        ? "bg-white border border-gray-300 shadow-sm"
+                                        : "hover:bg-white/70"
+                                    }`}
+                                  >
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -855,8 +958,32 @@ const atkItems = tac.folders?.attack || [];
                                                 setSelectedSide(folder.key);
                                                 setSelectedItemId(item.id);
                                               }}
-                                              className={`w-full text-left px-2.5 py-1.5 rounded text-[11px] font-bold flex items-center justify-between gap-1 transition ${
-                                                activeItem ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gray-100"
+draggable
+                                              onDragStart={(e) => {
+                                                e.stopPropagation();
+                                                setDragPayload({ type: "item", tacticId: tac.id, side: folder.key, itemId: item.id });
+                                              }}
+                                              onDragOver={(e) => {
+                                                if (dragPayload?.type !== "item") return;
+                                                e.preventDefault();
+                                                setDragOverKey(`itm_${item.id}`);
+                                              }}
+                                              onDrop={async (e) => {
+                                                e.stopPropagation();
+                                                e.preventDefault();
+                                                setDragOverKey("");
+                                                if (dragPayload?.type === "item") {
+                                                  await moveItemAcrossFolders(dragPayload, tac.id, folder.key, item.id);
+                                                }
+                                                setDragPayload(null);
+                                              }}
+                                              onDragEnd={() => { setDragPayload(null); setDragOverKey(""); }}
+                                              className={`w-full text-left px-2.5 py-1.5 rounded text-[11px] font-bold flex items-center justify-between gap-1 transition cursor-grab active:cursor-grabbing ${
+                                                dragOverKey === `itm_${item.id}`
+                                                  ? "ring-2 ring-[#F97316]"
+                                                  : activeItem
+                                                  ? "bg-gray-900 text-white"
+                                                  : "text-gray-700 hover:bg-gray-100"
                                               }`}
                                             >
                                               <span className="truncate">
